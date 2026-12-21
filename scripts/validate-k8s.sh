@@ -56,6 +56,27 @@ KC_ARGS=(
 
 echo "==> kubeconform $(run_kubeconform -v)"
 
+pull_chart() {
+  local description="$1"
+  shift
+  local attempt=1
+  local max_attempts=6
+  local output
+  while true; do
+    if output="$("$@" 2>&1)"; then
+      return 0
+    fi
+    if (( attempt >= max_attempts )); then
+      echo "error: helm pull failed after ${max_attempts} attempts for ${description}:" >&2
+      printf '%s\n' "${output}" >&2
+      return 1
+    fi
+    echo "warning: helm pull failed (attempt ${attempt}/${max_attempts}) for ${description}; retrying in $((attempt * 10))s" >&2
+    sleep $((attempt * 10))
+    attempt=$((attempt + 1))
+  done
+}
+
 # label|release|chart|repo|version|namespace|values-file
 # repo "local" means chart is a path relative to the repository root.
 CHARTS=(
@@ -80,9 +101,9 @@ for spec in "${CHARTS[@]}"; do
   else
     if [[ ! -f "${chart_tgz}" ]]; then
       if [[ "${repo}" == oci://* ]]; then
-        helm pull "${repo}" --version "${version}" --destination "${CHARTS_DIR}" >/dev/null
+        pull_chart "${repo} ${chart}:${version}" helm pull "${repo}" --version "${version}" --destination "${CHARTS_DIR}"
       else
-        helm pull "${chart}" --repo "${repo}" --version "${version}" --destination "${CHARTS_DIR}" >/dev/null
+        pull_chart "${repo}/${chart} ${version}" helm pull "${chart}" --repo "${repo}" --version "${version}" --destination "${CHARTS_DIR}"
       fi
     fi
     if [[ ! -f "${chart_tgz}" ]]; then
