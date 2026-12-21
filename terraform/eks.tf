@@ -31,22 +31,32 @@ module "eks" {
   cloudwatch_log_group_kms_key_id        = var.kms_key_arn
   enabled_log_types                      = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
 
-  addons = {
-    "vpc-cni" = {
-      before_compute = true
-      most_recent    = true
-    }
-    "eks-pod-identity-agent" = {
-      before_compute = true
-      most_recent    = true
-    }
-    "kube-proxy" = {
-      most_recent = true
-    }
-    "coredns" = {
-      most_recent = true
-    }
-  }
+  addons = merge(
+    {
+      "eks-pod-identity-agent" = {
+        before_compute = true
+        most_recent    = true
+      }
+      "coredns" = {
+        most_recent = true
+      }
+    },
+    # Temporary bootstrap CNI/kube-proxy add-ons. They are kept while Argo CD
+    # bootstraps Cilium; after Cilium overlay networking and kube-proxy
+    # replacement are healthy, set both variables to false and re-apply to
+    # complete the CNI migration described in ADR-002.
+    var.enable_bootstrap_vpc_cni ? {
+      "vpc-cni" = {
+        before_compute = true
+        most_recent    = true
+      }
+    } : {},
+    var.enable_bootstrap_kube_proxy ? {
+      "kube-proxy" = {
+        most_recent = true
+      }
+    } : {},
+  )
 
   # Minimal bootstrap node group for CoreDNS, the Pod Identity agent, Argo CD,
   # Cilium, and Karpenter itself. Karpenter manages workload capacity from PR #2.
@@ -111,6 +121,8 @@ module "karpenter" {
   namespace                              = "kube-system"
   service_account                        = "karpenter"
   iam_role_source_arn_condition          = true
+  node_iam_role_name                     = "${local.name}-karpenter-node"
+  node_iam_role_use_name_prefix          = false
   node_iam_role_source_account_condition = true
 
   enable_spot_termination                 = true
@@ -130,6 +142,19 @@ module "karpenter" {
           test     = "StringEquals"
           variable = "kms:ViaService"
           values   = ["sqs.${local.region}.amazonaws.com"]
+        }
+      ]
+    },
+    {
+      sid       = "AllowKmsForNodeEbsVolumes"
+      effect    = "Allow"
+      actions   = ["kms:CreateGrant", "kms:GenerateDataKeyWithoutPlaintext", "kms:DescribeKey"]
+      resources = [var.kms_key_arn]
+      condition = [
+        {
+          test     = "StringEquals"
+          variable = "kms:ViaService"
+          values   = ["ec2.${local.region}.amazonaws.com"]
         }
       ]
     }

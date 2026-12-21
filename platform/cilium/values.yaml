@@ -1,0 +1,58 @@
+cluster:
+  name: eks-gitops-dev
+
+# Kube-proxy replacement. Cilium resolves the EKS API endpoint from the
+# bootstrap-created kube-system/cilium-k8s-service ConfigMap (key: host).
+kubeProxyReplacement: true
+k8sServiceHostRef:
+  name: cilium-k8s-service
+  key: host
+k8sServicePort: "443"
+
+# Overlay/tunnel IPAM: pods use 10.244.0.0/16 tunneled over the VPC underlay,
+# preserving Project 1's two private /24 subnets for nodes, RDS, and endpoints.
+ipam:
+  mode: cluster-pool
+  operator:
+    clusterPoolIPv4PodCIDRList:
+      - 10.244.0.0/16
+    clusterPoolIPv4MaskSize: 24
+routingMode: tunnel
+tunnelProtocol: vxlan
+autoDirectNodeRoutes: false
+
+# Cilium becomes the exclusive CNI (ADR-002 phased migration retires VPC CNI).
+cni:
+  install: true
+  exclusive: true
+
+# Single bootstrap node in the lab; raise to 2 only after adding a second
+# system node (or relaxing the default required pod anti-affinity).
+operator:
+  replicas: 1
+  skipCRDCreation: false
+  prometheus:
+    enabled: true
+
+# Hubble metrics are exposed for PR #3 ServiceMonitors; relay/UI remain off.
+hubble:
+  enabled: true
+  relay:
+    enabled: false
+  ui:
+    enabled: false
+  tls:
+    auto:
+      enabled: true
+      method: cronJob
+  metrics:
+    enabled:
+      - "dns:query;ignoreAAAA"
+      - "drop"
+      - "tcp"
+      - "flow"
+      - "icmp"
+      - "http"
+
+prometheus:
+  enabled: true

@@ -1,0 +1,20 @@
+serviceAccount:
+  create: true
+  name: karpenter
+
+# Single bootstrap node in the lab; raise after adding a second system node.
+replicas: 1
+
+settings:
+  clusterName: eks-gitops-dev
+  interruptionQueue: eks-gitops-dev-karpenter
+  enableZonalShift: false
+
+controller:
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
