@@ -92,45 +92,15 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/yamllint-venv"
           "$RUNNER_TEMP/yamllint-venv/bin/pip" install --disable-pip-version-check --quiet yamllint==1.38.0
           "$RUNNER_TEMP/yamllint-venv/bin/yamllint" --version
-          "$RUNNER_TEMP/yamllint-venv/bin/yamllint" -c .yamllint.yml .github
+          "$RUNNER_TEMP/yamllint-venv/bin/yamllint" -c .yamllint.yml .github clusters platform apps
 
-      - name: Lint Helm charts and validate manifests with kubeconform
-        env:
-          KUBECONFORM_IMAGE: ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e
+      - name: Shell syntax check
         run: |
-          set -euo pipefail
-          helm version
-          docker run --rm "$KUBECONFORM_IMAGE" -v
-          shopt -s nullglob globstar
-          chart_files=(charts/*/Chart.yaml)
-          if [ "${#chart_files[@]}" -gt 0 ]; then
-            for chart_file in "${chart_files[@]}"; do
-              chart_dir="$(dirname "$chart_file")"
-              helm lint "$chart_dir"
-              rendered="$RUNNER_TEMP/$(basename "$chart_dir")-rendered.yaml"
-              helm template "$chart_dir" > "$rendered"
-              docker run --rm \
-                -v "$PWD:/workdir:ro" \
-                -v "$RUNNER_TEMP:/rendered:ro" \
-                -w /workdir \
-                "$KUBECONFORM_IMAGE" \
-                -strict -summary -kubernetes-version 1.36.0 \
-                "/rendered/$(basename "$rendered")"
-            done
-          else
-            echo "No Helm charts yet; chart is added in Mega-PR #3."
-          fi
-          manifests=(clusters/**/*.yaml clusters/**/*.yml platform/**/*.yaml platform/**/*.yml apps/**/*.yaml apps/**/*.yml)
-          if [ "${#manifests[@]}" -gt 0 ]; then
-            docker run --rm \
-              -v "$PWD:/workdir:ro" \
-              -w /workdir \
-              "$KUBECONFORM_IMAGE" \
-              -strict -summary -kubernetes-version 1.36.0 \
-              "${manifests[@]}"
-          else
-            echo "No raw Kubernetes manifests yet; platform layer is added in Mega-PR #2."
-          fi
+          bash -n scripts/validate-k8s.sh
+          bash -n clusters/dev/bootstrap/bootstrap.sh
+
+      - name: Validate Helm charts, raw manifests, and CRDs
+        run: bash scripts/validate-k8s.sh
 
       - name: Run actionlint
         run: |

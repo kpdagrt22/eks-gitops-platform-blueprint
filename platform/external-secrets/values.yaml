@@ -1,0 +1,16 @@
+installCRDs: true
+fullnameOverride: external-secrets
+replicaCount: 1
+
+# Matches PR #1 Pod Identity association external-secrets/external-secrets.
+serviceAccount:
+  create: true
+  name: external-secrets
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

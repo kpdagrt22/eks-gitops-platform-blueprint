@@ -1,0 +1,32 @@
+# Explicit upstream MCP egress allow rule. The placeholder hostname matches
+# terraform/terraform.tfvars.example; update it when the PR #3 in-cluster
+# upstream MCP Service/DNS name is finalized.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-gateway-upstream-mcp
+  namespace: apps
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-oauth21-security-gateway
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchName: mcp-upstream.example.invalid
+    - toFQDNs:
+        - matchName: mcp-upstream.example.invalid
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

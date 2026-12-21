@@ -180,6 +180,18 @@ variable "bootstrap_node_instance_types" {
   }
 }
 
+variable "enable_bootstrap_vpc_cni" {
+  description = "Temporarily install the EKS-managed VPC CNI add-on while Argo CD bootstraps Cilium overlay networking. Set false after Cilium is healthy to complete the CNI migration described in ADR-002."
+  type        = bool
+  default     = true
+}
+
+variable "enable_bootstrap_kube_proxy" {
+  description = "Temporarily install the EKS-managed kube-proxy add-on while Argo CD bootstraps Cilium kube-proxy replacement. Set false after Cilium is healthy to complete the migration described in ADR-002."
+  type        = bool
+  default     = true
+}
+
 # ---------------------------------------------------------------------------
 # Gateway RDS PostgreSQL 16 + Secrets Manager
 # ---------------------------------------------------------------------------

@@ -1,0 +1,35 @@
+# Karpenter 1.15.5 serves EC2NodeClass at karpenter.k8s.aws/v1.
+# The node role name is deterministic in Terraform PR #2; subnet and node
+# security group discovery tags are provisioned by Terraform.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: default
+spec:
+  role: eks-gitops-dev-karpenter-node
+  amiFamily: AL2023
+  amiSelectorTerms:
+    - alias: al2023@latest
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: eks-gitops-dev
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: eks-gitops-dev
+  associatePublicIPAddress: false
+  metadataOptions:
+    httpEndpoint: enabled
+    httpProtocolIPv6: disabled
+    httpPutResponseHopLimit: 1
+    httpTokens: required
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeSize: 50Gi
+        volumeType: gp3
+        encrypted: true
+        kmsKeyID: alias/aws-zero-trust-dev-platform
+        deleteOnTermination: true
+  tags:
+    Project: eks-gitops-platform-blueprint
+    ManagedBy: argocd

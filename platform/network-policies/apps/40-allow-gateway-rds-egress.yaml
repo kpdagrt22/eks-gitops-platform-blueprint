@@ -1,0 +1,21 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-rds-egress
+  namespace: apps
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-oauth21-security-gateway
+  policyTypes:
+    - Egress
+  egress:
+    # Project 1 private subnets host the private RDS PostgreSQL 16 instance.
+    - to:
+        - ipBlock:
+            cidr: 10.20.2.0/24
+        - ipBlock:
+            cidr: 10.20.3.0/24
+      ports:
+        - protocol: TCP
+          port: 5432

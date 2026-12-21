@@ -1,0 +1,58 @@
+global:
+  domain: argocd.example.invalid
+
+# Install Argo CD CRDs (Application, ApplicationSet, AppProject) via the pinned chart.
+crds:
+  install: true
+  keep: true
+
+configs:
+  cm:
+    # Local API-key account for CI sync. The token is stored only in the CI secret store.
+    accounts.ci-sync: apiKey
+
+  rbac:
+    create: true
+    policy.default: role:readonly
+    policy.matchMode: glob
+    scopes: "[groups]"
+    policy.csv: |
+      # Read-only role (also the default for authenticated users).
+      p, role:readonly, applications, get, */*, allow
+      p, role:readonly, certificates, get, *, allow
+      p, role:readonly, clusters, get, *, allow
+      p, role:readonly, repositories, get, *, allow
+      p, role:readonly, projects, get, *, allow
+      p, role:readonly, logs, get, */*, allow
+
+      # Breakglass platform administrators.
+      p, role:platform-admin, applications, *, */*, allow
+      p, role:platform-admin, applicationsets, *, */*, allow
+      p, role:platform-admin, projects, *, */*, allow
+      p, role:platform-admin, repositories, *, *, allow
+      p, role:platform-admin, clusters, *, *, allow
+      p, role:platform-admin, logs, get, */*, allow
+      p, role:platform-admin, exec, create, */*, allow
+      p, role:platform-admin, certificates, *, *, allow
+      p, role:platform-admin, gpgkeys, *, *, allow
+
+      # CI role: can read and sync applications, nothing else.
+      p, role:ci-sync, applications, get, */*, allow
+      p, role:ci-sync, applications, sync, */*, allow
+      p, role:ci-sync, logs, get, */*, allow
+      p, role:ci-sync, projects, get, *, allow
+      p, role:ci-sync, repositories, get, *, allow
+
+      # Group/account bindings use logical groups; no personal emails in Git.
+      g, platform-admins, role:platform-admin
+      g, ci-sync, role:ci-sync
+
+dex:
+  enabled: false
+
+notifications:
+  enabled: false
+
+server:
+  service:
+    type: ClusterIP

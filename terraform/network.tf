@@ -73,3 +73,13 @@ resource "aws_ec2_tag" "private_subnet_cluster" {
   key         = local.cluster_discovery_tag
   value       = "shared"
 }
+
+# Private-only Karpenter discovery tag. EC2NodeClass selects these subnets so
+# Karpenter nodes never land in public subnets.
+resource "aws_ec2_tag" "private_subnet_karpenter" {
+  for_each = toset(var.private_subnet_ids)
+
+  resource_id = each.value
+  key         = "karpenter.sh/discovery"
+  value       = local.name
+}
