@@ -1,0 +1,171 @@
+nameOverride: ""
+fullnameOverride: ""
+
+# Single-node lab support: two replicas are scheduled on the bootstrap node with
+# soft anti-affinity; Karpenter adds more capacity only when needed.
+replicaCount: 2
+
+image:
+  # Operator-supplied Project 2 image. Prefer setting digest to an immutable ECR digest.
+  repository: mcp-oauth21-security-gateway
+  tag: "1.0.0"
+  digest: ""
+  pullPolicy: Always
+
+imagePullSecrets: []
+podAnnotations: {}
+podLabels: {}
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountServiceAccountToken: false
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  privileged: false
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: mcp-oauth21-security-gateway
+
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: mcp-oauth21-security-gateway
+          topologyKey: kubernetes.io/hostname
+
+# Workload NodePools in platform/karpenter/nodepools use this taint.
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: workloads
+    effect: NoSchedule
+
+nodeSelector: {}
+
+config:
+  # Project 2 supports development/test/staging/production; production requires
+  # explicit DB/JWT/KEK/upstream/issuer/audience values (all supplied below).
+  environment: production
+  oauthIssuer: "https://gateway.example.invalid"
+  audience: "https://gateway.example.invalid/mcp"
+  # In-cluster URL accepted by Project 2's validator; no NAT Gateway required.
+  upstreamMcpUrl: "http://mcp-upstream.apps.svc.cluster.local:8080/mcp"
+  upstreamTimeout: "10s"
+  traceKeyId: "eks-gitops-dev"
+  otelServiceName: "mcp-oauth21-security-gateway"
+  otelExporterOtlpEndpoint: ""
+  policyPath: "/app/configs/policy.json"
+  # Optional inline policy JSON; empty uses files/policy.example.json.
+  policyJson: ""
+
+externalSecret:
+  enabled: true
+  name: gateway-runtime-secrets
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: aws-secretsmanager
+  remoteRefs:
+    databaseUrl: eks-gitops-dev/gateway/database-url
+    jwtPrivateKey: eks-gitops-dev/gateway/jwt-private-key
+    traceKek: eks-gitops-dev/gateway/trace-kek
+
+service:
+  type: ClusterIP
+  port: 8080
+
+metrics:
+  port: 9090
+
+serviceMonitor:
+  enabled: true
+  interval: 15s
+  scrapeTimeout: 10s
+  additionalLabels: {}
+
+networkPolicy:
+  enabled: true
+  albSourceCidr: 10.20.0.0/16
+  rdsSourceCidrs:
+    - 10.20.2.0/24
+    - 10.20.3.0/24
+  upstreamNamespace: apps
+  upstreamPodLabels:
+    app.kubernetes.io/name: mcp-upstream-stub
+  upstreamPort: 8080
+
+ingress:
+  enabled: false
+  className: alb
+  annotations: {}
+  # Required when ingress.enabled=true: ARN of an ACM certificate for the ALB HTTPS listener.
+  certificateArn: ""
+  host: gateway.example.invalid
+  path: /
+  pathType: Prefix
+
+# Optional lightweight in-cluster JSON-RPC responder for the NAT-less lab.
+# Disable and point config.upstreamMcpUrl at a real in-cluster MCP Service for
+# production; update networkPolicy.upstreamPodLabels/Port accordingly.
+upstreamStub:
+  enabled: true
+  image:
+    repository: python
+    tag: "3.12-alpine"
+    digest: "sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc"
+    pullPolicy: Always
+  port: 8080
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi

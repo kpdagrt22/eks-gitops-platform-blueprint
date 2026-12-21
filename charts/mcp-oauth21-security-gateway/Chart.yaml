@@ -1,0 +1,6 @@
+apiVersion: v2
+name: mcp-oauth21-security-gateway
+description: Helm chart for the Project 2 OAuth 2.1 + MCP security gateway, ESO secret wiring, monitoring, and hardened upstream stub on EKS.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

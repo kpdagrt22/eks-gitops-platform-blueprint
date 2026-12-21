@@ -1,57 +1,331 @@
 # EKS GitOps Platform Blueprint
 
-A production-oriented Amazon EKS platform blueprint that pairs hands-on CKA operational depth with Terraform Associate-level infrastructure-as-code discipline.
+[![CI](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/actions/workflows/ci.yml/badge.svg)](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/actions/workflows/ci.yml)
 
-> **Status:** Mega-PR #2 — GitOps platform layer (Cilium, Karpenter, Argo CD, External Secrets Operator, AWS Load Balancer Controller, metrics-server, and default-deny network baselines). Mega-PR #3 adds the Project 2 gateway Helm chart, observability stack/dashboard, CKA runbooks, and ADR-003.
+A production-oriented Amazon EKS platform blueprint that pairs hands-on **CKA**
+operational depth with **Terraform Associate**-level infrastructure-as-code
+discipline. It is the third project in a three-part portfolio and integrates the
+first two as real dependencies:
+
+- [Project 1 - `aws-zero-trust-landing-zone-tf`](https://github.com/kpdagrt22/aws-zero-trust-landing-zone-tf):
+  NAT-less VPC, private subnets across two AZs, KMS CMK, VPC endpoints, and
+  security baseline.
+- [Project 2 - `mcp-oauth21-security-gateway`](https://github.com/kpdagrt22/mcp-oauth21-security-gateway):
+  OAuth 2.1 + MCP security gateway with PostgreSQL audit storage, policy engine,
+  Prometheus metrics, and a hardened distroless runtime.
+- **Project 3 (this repository):** EKS `1.36`, Terraform foundation, Cilium
+  overlay CNI, Karpenter, Argo CD App-of-Apps, External Secrets Operator,
+  gateway Helm chart, and a complete observability/runbook layer.
+
+> **Status:** Mega-PR #3 (`feat/gateway-observability-and-runbooks`) completes
+> the stack: gateway chart + Argo CD Application, kube-prometheus-stack, Loki,
+> Alloy, gateway alerts/dashboard, CKA runbooks, guarded teardown, ADR-003, and
+> CI validation (10 Helm charts + strict CRDs + Checkov on the rendered gateway).
+> CI is static validation only; **no `terraform apply` or live AWS mutation runs
+> in GitHub Actions**.
 
 ## Architecture
 
-### Implemented in Mega-PR #1
+```mermaid
+flowchart TB
+  subgraph AWS["AWS account (ap-south-1) - Project 1 landing zone + Project 3 Terraform"]
+    subgraph VPC["NAT-less VPC 10.20.0.0/16 - two private /24 subnets across 2 AZs"]
+      subgraph EKS["EKS 1.36 control plane (AWS-managed, KMS audit logs)"]
+        subgraph SYS["Managed bootstrap node group"]
+          CIL["Cilium 1.20.6<br/>overlay CNI + kube-proxy replacement"]
+          KARP["Karpenter 1.15.5"]
+          LBC["AWS Load Balancer Controller 3.8.0"]
+          MS["metrics-server 3.14.0"]
+          ESO["External Secrets Operator 2.15.0"]
+          ARGO["Argo CD 10.20.12"]
+        end
+        subgraph OBS["namespace observability - baseline PSA"]
+          KPS["kube-prometheus-stack 96.9.1<br/>Prometheus + Alertmanager + Grafana + KSM"]
+          LOKI["Loki 7.7.0 single-binary<br/>3.6.20 / emptyDir"]
+          ALLOY["Alloy 1.17.0 / v1.23.0<br/>API pod log collection"]
+        end
+        subgraph APPS["namespace apps - restricted PSA"]
+          GW["mcp-oauth21-security-gateway<br/>2 replicas - PDB - HPA - :8080 / :9090"]
+          STUB["mcp-upstream stub<br/>hardened JSON-RPC Service :8080"]
+        end
+      end
+      RDS[("RDS PostgreSQL 16<br/>KMS-encrypted - private")]
+      VPCE["Interface + S3 gateway VPC endpoints<br/>ECR, STS, EC2, ELB, Logs, Secrets Manager, KMS, SQS"]
+      SM["Secrets Manager + KMS CMK<br/>3 gateway keys + grafana/admin"]
+    end
+    NODES["Karpenter Spot + On-Demand nodes<br/>dedicated=workloads:NoSchedule"]
+  end
 
-- **CI validation (`.github/workflows/ci.yml`):** SHA-pinned GitHub Actions, Gitleaks, Terraform fmt/init/validate, TFLint, Checkov (Terraform and Kubernetes frameworks), Helm, kubeconform, yamllint, and actionlint. No `terraform apply` runs in CI.
-- **EKS foundation (`terraform/`):** consumes Project 1 VPC/KMS outputs; provisions EKS `1.36` with `terraform-aws-modules/eks/aws` `21.30.2`, KMS envelope encryption for Kubernetes Secrets, KMS-encrypted control-plane logs, Pod Identity, and a minimal managed bootstrap node group.
-- **Private networking and Karpenter/controller foundation:** missing interface endpoints in the NAT-less Project 1 VPC, subnet discovery tags, Karpenter IAM/SQS/EventBridge/node-role module, Pod Identity roles for AWS Load Balancer Controller and External Secrets Operator, and private KMS-encrypted RDS PostgreSQL 16 with forced TLS plus the three gateway Secrets Manager entries.
-
-### Implemented in Mega-PR #2
-
-- **Argo CD bootstrap and App-of-Apps (`clusters/dev/`):** chart `10.20.12` (`v3.6.6`) in `argocd`, `platform-root` App-of-Apps, deterministic sync waves (`-40` namespaces, `-30` Cilium, `-20` LBC + metrics-server, `-10` Karpenter + ESO, `-5` NodePools/ESO config/network policies, `0` apps/observability), least-privilege AppProjects (`root`, `platform`, `apps`, `observability`), and `argocd-rbac-cm` roles `readonly`, `platform-admin`, and `ci-sync`.
-- **Cilium CNI (`1.20.6`):** kube-proxy replacement, API endpoint via bootstrap ConfigMap (`k8sServiceHostRef`), overlay/tunnel IPAM (`10.244.0.0/16`) preserving Project 1's `/24` subnets, Hubble metrics hooks, and phased bootstrap add-on toggles (`enable_bootstrap_vpc_cni`, `enable_bootstrap_kube_proxy`) for migrating off VPC CNI/kube-proxy.
-- **Karpenter (`1.15.5`, OCI `public.ecr.aws/karpenter`):** deterministic Terraform node role, private subnet/SG discovery tags, KMS EBS grant permissions, `EC2NodeClass` with AL2023/IMDSv2/KMS-encrypted gp3 volumes, and Spot + On-Demand `NodePool`s with `WhenEmptyOrUnderutilized` consolidation, CPU/memory limits, and workload taint `dedicated=workloads:NoSchedule`.
-- **AWS Load Balancer Controller (`3.8.0` / `v3.8.0`) and metrics-server (`3.14.0`, image `v0.9.2`):** wired through GitOps via EKS Pod Identity and installed as approved platform prerequisites. LBC runs in `kube-system`; metrics-server runs in `platform`.
-- **External Secrets Operator (`2.15.0` / `v2.15.0`):** Pod Identity service account `external-secrets/external-secrets`, `ClusterSecretStore` `aws-secretsmanager` for `ap-south-1` (no auth block), and `apps/gateway/external-secret.yaml` mapping the three gateway Secrets Manager keys into `apps/gateway-runtime-secrets` with zero plaintext `Secret` manifests in Git.
-- **Network security baselines:** default-deny ingress/egress NetworkPolicies plus explicit allow rules for DNS, kube-apiserver, metrics scraping, ALB ingress, RDS PostgreSQL 5432, and upstream MCP egress (placeholder `mcp-upstream.example.invalid` per approval) in `platform`, `apps`, and `observability`.
-- **Validation tooling (`scripts/validate-k8s.sh`):** pinned Helm `3.22.2` chart lint/render and kubeconform `v0.8.0` strict schema validation for standard resources, rendered charts, and third-party CRDs via pinned Datree CRDs-catalog commit `6e41066928e40c53fca051e347546547ec96bb43`.
-
-See [ADR-001](docs/adr/ADR-001-eks-foundation.md) for the EKS foundation decisions and [ADR-002](docs/adr/ADR-002-cilium-karpenter-and-gitops-platform.md) for Cilium overlay CNI migration, Karpenter NodePools, Argo CD/ESO boundaries, and network policies.
-
-### Planned for Mega-PR #3
-
-- Project 2 `mcp-oauth21-security-gateway` Helm chart consuming `apps/gateway-runtime-secrets` (non-root `65532:65532`, read-only rootfs, PDB, HPA, probes, ServiceMonitor, NetworkPolicy, toleration for Karpenter workload taint).
-- `kube-prometheus-stack` `96.9.1`, Loki `7.7.0`, custom gateway latency/auth-denial Grafana dashboard, and the `observability` wave-0 Application.
-- CKA operational runbooks (etcd/control-plane state, zero-downtime upgrade drill, pod troubleshooting, one-command teardown), portfolio README polish, and ADR-003.
-
-## Terraform Foundation Usage
-
-Copy `terraform/terraform.tfvars.example` to `terraform/terraform.tfvars` (ignored by Git) and fill in Project 1 outputs, an operator CIDR, and lab or production toggles. Static validation only:
-
-```bash
-make validate-all
+  GH["GitHub repository<br/>main + required CI"] -->|"GitOps sync"| ARGO
+  ARGO --> CIL & KARP & LBC & MS & ESO & KPS & LOKI & ALLOY & GW & STUB
+  KARP --> NODES
+  GW -->|"PostgreSQL 5432"| RDS
+  GW -->|"JSON-RPC :8080"| STUB
+  GW -->|"env secrets"| SM
+  ESO -->|"GetSecretValue + KMS decrypt"| SM
+  KPS -->|"scrape :9090/metrics"| GW
+  KPS -->|"scrape kube-system metrics"| CIL & KARP
+  ALLOY -->|"Kubernetes API pods/log"| EKS
+  ALLOY -->|"Loki push :3100"| LOKI
+  KPS -->|"logs query"| LOKI
+  LBC -->|"ALB (optional ingress)"| GW
 ```
 
-No `terraform apply` runs in CI. Before using Cilium as the primary CNI, follow the phased migration in ADR-002: apply the additive PR #2 Terraform changes with `enable_bootstrap_vpc_cni = true` and `enable_bootstrap_kube_proxy = true`, bootstrap Argo CD/Cilium, verify Cilium health, then set both toggles to `false` and re-apply to retire VPC CNI and kube-proxy.
+### Gateway request and observability flow
 
-## GitOps Bootstrap
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Client as MCP client / operator
+  participant GW as Gateway pod (:8080)
+  participant SM as ESO-synced Secret
+  participant RDS as RDS PostgreSQL
+  participant Stub as mcp-upstream stub (:8080)
+  participant Prom as Prometheus
+  participant Alloy as Alloy
+  participant Loki as Loki
 
-With a kubeconfig for the `eks-gitops-dev` cluster and Helm/Terraform/kubectl available locally:
+  Client->>GW: HTTPS/HTTP OAuth + JSON-RPC MCP request (optional ALB or port-forward)
+  GW->>SM: runtime env (DB URL, JWT key, trace KEK)
+  GW->>RDS: policy / client / audit persistence (TLS)
+  GW->>Stub: authorized upstream MCP call (no Authorization forwarding)
+  Stub-->>GW: JSON-RPC result
+  GW-->>Client: response (public :8080/metrics returns 404)
+  Prom->>GW: GET :9090/metrics every 15s
+  Prom->>Prom: evaluate gateway_* alerts
+  Alloy->>GW: discover pod + read logs via Kubernetes API
+  Alloy->>Loki: push labeled logs
+```
+
+### Implemented across the three Mega-PRs
+
+| Area | Implementation |
+| --- | --- |
+| **EKS foundation (PR #1)** | Consumes Project 1 VPC/KMS outputs; EKS `1.36` via `terraform-aws-modules/eks/aws` `21.30.2`; KMS Secret envelope encryption + control-plane log encryption; Pod Identity roles; minimal managed bootstrap node group; missing VPC interface endpoints; private KMS-encrypted RDS PostgreSQL 16 with forced TLS; three gateway Secrets Manager entries |
+| **GitOps platform (PR #2)** | Argo CD `10.20.12` App-of-Apps + least-privilege AppProjects; Cilium `1.20.6` overlay IPAM + kube-proxy replacement; Karpenter `1.15.5` Spot/On-Demand NodePools + EC2NodeClass; LBC `3.8.0`; metrics-server `3.14.0`; ESO `2.15.0` + `ClusterSecretStore`; default-deny NetworkPolicies; pinned kubeconform CRD catalog |
+| **Gateway + observability + ops (PR #3)** | `charts/mcp-oauth21-security-gateway` (restricted-PSA hardened, PDB/HPA/ServiceMonitor/NetworkPolicy/optional ALB Ingress, in-cluster upstream stub, chart-owned ESO `ExternalSecret`); KPS `96.9.1`; Loki `7.7.0` (`3.6.20`, single-binary); Alloy `1.17.0` (`v1.23.0`, API log collection); Grafana dashboard + 5 gateway alerts; Cilium/Hubble/Karpenter ServiceMonitors; `grafana/admin` secret + ESO sync; runbooks 01-03; guarded teardown; ADR-003; CI hardening |
+
+### Pinned component versions
+
+| Component | Version | Source |
+| --- | --- | --- |
+| EKS | `1.36` (baseline approved with Cilium `1.20.6` / Karpenter `1.15.5`) | Terraform `kubernetes_version` |
+| Cilium | chart `1.20.6` | `https://helm.cilium.io` |
+| Karpenter | chart `1.15.5` | `oci://public.ecr.aws/karpenter/karpenter` |
+| AWS Load Balancer Controller | chart `3.8.0` | `https://aws.github.io/eks-charts` |
+| metrics-server | chart `3.14.0` (image `v0.9.2`) | `https://kubernetes-sigs.github.io/metrics-server` |
+| External Secrets Operator | chart `2.15.0` | `https://charts.external-secrets.io` |
+| Argo CD | chart `10.20.12` (`v3.6.6`) | `https://argoproj.github.io/argo-helm` |
+| kube-prometheus-stack | chart `96.9.1` (`v0.96.0`) | `https://prometheus-community.github.io/helm-charts` |
+| Loki | chart `7.7.0` (explicit `loki.image.tag: "3.6.20"`) | `https://grafana.github.io/helm-charts` |
+| Grafana Alloy | chart `1.17.0` (`v1.23.0`) | `https://grafana.github.io/helm-charts` |
+| Gateway chart | local `mcp-oauth21-security-gateway` `0.1.0` | `charts/mcp-oauth21-security-gateway` |
+| Promtail | excluded (chart `6.17.1` deprecated) | replaced by Alloy |
+
+Verified on 2026-12-21: the KPS chart bundles Grafana `15.5.0`,
+kube-state-metrics `9.2.0`, and Prometheus Operator assets; Loki chart `7.7.0`
+reports `appVersion: 3.6.20` but its values default to an older image tag, so
+the repository explicitly overrides `loki.image.tag` to `3.6.20`. Promtail
+`6.17.1` is marked deprecated in the Grafana Helm index and its upstream
+repository is retired.
+
+## Repository Layout
+
+```text
+charts/mcp-oauth21-security-gateway/   Local Helm chart for the Project 2 gateway + upstream stub
+clusters/dev/
+  bootstrap/                           Argo CD bootstrap script, values, root Application
+  projects/                            root, platform, apps, observability AppProjects
+  applications/                        App-of-Apps Applications in sync-wave order
+platform/
+  cilium/ karpenter/ aws-load-balancer-controller/ metrics-server/ external-secrets/
+  namespaces/                          Namespace + Pod Security labels
+  network-policies/                    Default-deny + explicit allow policies (apps, observability, platform)
+  observability/
+    kube-prometheus-stack/values.yaml  KPS values (existingSecret Grafana, node-export disabled)
+    loki/values.yaml                   Single-binary Loki values
+    alloy/values.yaml                  API-based Alloy deployment values
+    secrets/ grafana-admin ExternalSecret
+    config/                            PrometheusRule, dashboard ConfigMap, Cilium/Hubble/Karpenter ServiceMonitors
+apps/                                  Documentation pointers (gateway workload lives in the chart)
+terraform/                             EKS, Karpenter, IAM/Pod Identity, RDS, Secrets Manager, VPC endpoints
+scripts/validate-k8s.sh                Local/CI chart + raw manifest strict validation
+scripts/teardown.sh                    Guarded one-command lab teardown
+docs/adr/ADR-001..003                  Architecture decision records
+docs/runbooks/01..03                   CKA operational runbooks
+.github/workflows/ci.yml               Static CI (no AWS apply)
+```
+
+## Quickstart (Operator Workstation)
+
+Everything below is an operator procedure. CI never runs Terraform apply, Helm
+installs against a cluster, or `scripts/teardown.sh`.
+
+### Prerequisites
+
+- AWS credentials with permissions for the Project 1 + Project 3 stack, an AWS
+  CLI profile, and a kubeconfig populated after the EKS cluster exists.
+- Terraform `1.17.3` (or `>= 1.10.0` compatible), Helm `3.22.2`, `kubectl`,
+  Docker (for building the Project 2 gateway image), `bash`, and optionally
+  `tflint`, `checkov`, `yamllint`, `actionlint`, `gitleaks`.
+- Project 1 outputs (`vpc_id`, `private_subnet_ids`, KMS key ARN, endpoint IDs).
+
+### 1. Configure and apply the Terraform foundation (manual, reviewed)
+
+```bash
+cp terraform/terraform.tfvars.example terraform/terraform.tfvars
+# Fill in Project 1 outputs and your operator public CIDR; never commit tfvars.
+terraform -chdir=terraform init
+terraform -chdir=terraform plan -out=tfplan-foundation
+# Review the plan; CI never runs apply.
+terraform -chdir=terraform apply tfplan-foundation
+```
+
+Terraform creates the EKS cluster, Karpenter/IAM resources, RDS, VPC endpoints,
+and the four KMS-encrypted Secrets Manager entries
+(`gateway/database-url`, `gateway/jwt-private-key`, `gateway/trace-kek`,
+`grafana/admin`). Update kubeconfig for `eks-gitops-dev` using the AWS CLI
+`aws eks update-kubeconfig --name eks-gitops-dev --region ap-south-1`.
+
+### 2. Build and push the Project 2 gateway image
+
+Project 2 does not publish an image from its own CI. From the Project 2 checkout:
+
+```bash
+docker build -t <your-ecr-registry>/mcp-oauth21-security-gateway:1.0.0 .
+docker push <your-ecr-registry>/mcp-oauth21-security-gateway:1.0.0
+aws ecr describe-images --repository-name mcp-oauth21-security-gateway \
+  --image-ids imageTag=1.0.0 --query 'imageDetails[0].imageDigest' --output text
+```
+
+Update `charts/mcp-oauth21-security-gateway/values.yaml` in a reviewed PR:
+`image.repository` to the ECR repository URI and `image.digest` to the immutable
+`sha256:...` digest (the tag stays for human readability). The default
+placeholder image is documented in the chart README; until it is replaced, the
+gateway pods remain `ImagePullBackOff`. Ensure an ECR repository exists if ECR is
+used; Project 3 Terraform provides the ECR API/DKR interface endpoints and S3
+gateway endpoint, not the repository itself.
+
+### 3. Bootstrap Argo CD and GitOps
 
 ```bash
 make gitops-bootstrap
 # or: bash clusters/dev/bootstrap/bootstrap.sh
 ```
 
-The bootstrap script reads `terraform output -raw cluster_endpoint`, creates the `kube-system/cilium-k8s-service` ConfigMap (`host` key), installs/updates Argo CD `10.20.12`, applies AppProjects, and submits the root App-of-Apps. No endpoint, password, or token is committed. See `clusters/dev/README.md` for sync waves, RBAC, and CNI migration steps.
+This installs Argo CD `10.20.12`, applies the AppProjects, and submits
+`platform-root`. Argo CD then reconciles the sync waves:
 
-## Static Validation (Local and CI)
+| Wave | Applications |
+| --- | --- |
+| `-40` | `namespaces` |
+| `-30` | `cilium` |
+| `-20` | `aws-load-balancer-controller`, `metrics-server` |
+| `-10` | `karpenter-controller`, `external-secrets` |
+| `-5` | `karpenter-nodepools`, `external-secrets-config`, `network-policies-{apps,observability,platform}` |
+| `-2` | `observability-secrets` (Grafana admin ExternalSecret) |
+| `0` | `observability` (kube-prometheus-stack + CRDs) |
+| `5` | `loki` |
+| `10` | `alloy`, `observability-config` (dashboard, rules, Cilium/Hubble/Karpenter ServiceMonitors) |
+| `15` | `mcp-oauth21-security-gateway` (gateway chart + ServiceMonitor + stub) |
+
+After Cilium is healthy on overlay IPs and kube-proxy replacement is active,
+perform the phased CNI migration in
+[ADR-002](docs/adr/ADR-002-cilium-karpenter-and-gitops-platform.md) and
+[Runbook 02](docs/runbooks/02-zero-downtime-upgrade-drill.md): set
+`enable_bootstrap_vpc_cni = false` and `enable_bootstrap_kube_proxy = false` in
+`terraform.tfvars`, review/apply, and roll bootstrap nodes.
+
+> **NAT-less upstream:** the chart defaults
+> `GATEWAY_UPSTREAM_MCP_URL` to `http://mcp-upstream.apps.svc.cluster.local:8080/mcp`
+> and deploys a hardened in-chart JSON-RPC stub (no internet egress). For a real
+> in-cluster MCP server, set `upstreamStub.enabled=false`, update
+> `config.upstreamMcpUrl`, and align `networkPolicy.upstream*` values.
+
+### 4. Access the gateway and observability
+
+```bash
+# Gateway health/readiness via port-forward
+kubectl -n apps port-forward svc/mcp-oauth21-security-gateway 8080:8080
+curl -fsS http://127.0.0.1:8080/healthz
+curl -fsS http://127.0.0.1:8080/readyz
+
+# Gateway metrics on dedicated internal port
+kubectl -n apps port-forward svc/mcp-oauth21-security-gateway 9090:9090
+curl -fsS http://127.0.0.1:9090/metrics | grep '^gateway_'
+
+# Argo CD UI
+kubectl -n argocd port-forward svc/argo-cd-argocd-server 8080:443
+
+# Grafana -> http://127.0.0.1:3000 (read admin credential from ESO-synced Secret; never print/commit values)
+kubectl -n observability port-forward svc/kube-prometheus-stack-grafana 3000:80
+
+# Prometheus and Alertmanager
+kubectl -n observability port-forward svc/kube-prometheus-stack-prometheus 9090:9090
+kubectl -n observability port-forward svc/kube-prometheus-stack-alertmanager 9093:9093
+```
+
+**Optional public ALB for the gateway:** set `ingress.enabled=true`,
+`ingress.certificateArn=<ACM ARN>`, `ingress.host`, and update
+`config.oauthIssuer`/`config.audience` to the public HTTPS URL in a reviewed PR.
+The chart enables the ALB Ingress with `target-type: ip`, health check
+`/healthz`, HTTPS listener, and NetworkPolicy ingress from the VPC CIDR. Keep
+`ingress.enabled=false` for a ClusterIP-only lab.
+
+## Observability
+
+- **Metrics:** Prometheus (`kube-prometheus-stack` `96.9.1`) runs 1 replica with
+  24h retention/emptyDir and scrapes gateway `:9090/metrics` every 15s, plus
+  Cilium agent (`9962`), Cilium operator (`9963`), Hubble (`9965`), Karpenter
+  (`8080`), kube-state-metrics, kubelet, CoreDNS, and kube-apiserver. EKS-managed
+  `etcd`/`scheduler`/`controller-manager` and obsolete `kube-proxy` targets are
+  disabled; `nodeExporter` is disabled to stay compatible with `baseline` PSA
+  and reduce lab footprint.
+- **Logs:** Alloy (`1.17.0` / `v1.23.0`) runs one Deployment using
+  `discovery.kubernetes` + `loki.source.kubernetes` through the Kubernetes API
+  (non-root, no hostPath, read-only rootfs) and pushes labeled pod logs to Loki
+  (`7.7.0`, image `3.6.20`, single-binary, emptyDir `/var/loki`, 168h retention,
+  auth disabled inside the default-deny namespace).
+- **Dashboard:** ConfigMap `observability/grafana-dashboard-mcp-gateway` (label
+  `grafana_dashboard: "1"`) charts all six gateway metric families:
+  `gateway_http_requests_total`, `gateway_http_request_duration_seconds_bucket`,
+  `gateway_oauth_events_total`, `gateway_oauth_rejections_total`,
+  `gateway_mcp_decisions_total`, `gateway_audit_operations_total`.
+- **Alerts:** `PrometheusRule/mcp-oauth21-security-gateway` alerts on p95 latency
+  > 1.5s (10m), 5xx ratio > 5% (5m), OAuth rejection rate > 1/s (5m), MCP
+  deny/method_denied/rate_limited > 0.5/s (5m), and any audit encrypt/persist
+  error (5m). Alertmanager uses a `null` receiver in the lab; wire a real
+  receiver/secret in an operator overlay.
+- See [`platform/observability/README.md`](platform/observability/README.md) and
+  [ADR-003](docs/adr/ADR-003-gitops-secrets-and-observability.md) for details.
+
+## Security Model
+
+- **No plaintext secrets in Git:** no Kubernetes `Secret` manifests containing
+  credentials; runtime values come from AWS Secrets Manager via ESO Pod Identity.
+  Terraform generates the RDS password, 32-byte base64url JWT seed/trace KEK,
+  and Grafana admin password; Terraform state is git-ignored and sensitive.
+- **Least-privilege IAM:** ESO's role can read exactly four Secrets Manager ARNs
+  and decrypt only through Secrets Manager with the Project 1 CMK; Karpenter,
+  LBC, and node roles are scoped in Terraform.
+- **Namespace and workload isolation:** `apps` enforces `restricted` PSA;
+  `observability`, `platform`, and `external-secrets` enforce `baseline`.
+  Gateway and stub pods run non-root `65532:65532`, read-only rootfs, dropped
+  ALL capabilities, RuntimeDefault seccomp, no privilege escalation, no SA token
+  on gateway/stub workload pods. Default-deny NetworkPolicies with explicit
+  allowlists cover `apps`, `observability`, and `platform`.
+- **GitOps boundaries:** Argo CD AppProjects restrict source repositories,
+  namespaces, and cluster-scoped resources; `apps` has no cluster-scoped
+  whitelist and no `Secret` kind.
+- **CI hygiene:** Gitleaks, Terraform fmt/validate/TFLint/Checkov, raw
+  Kubernetes Checkov, rendered gateway Checkov, YAML lint, shell syntax checks,
+  Helm lint/template + strict kubeconform, actionlint; all Actions are pinned to
+  commit SHAs and no AWS credentials are used.
+- Report vulnerabilities privately per [SECURITY.md](SECURITY.md).
+
+## Static Validation and CI
+
+Run everything locally (tools pinned in CI):
 
 ```bash
 terraform -chdir=terraform fmt -check -recursive
@@ -59,25 +333,130 @@ terraform -chdir=terraform init -backend=false -input=false -no-color
 terraform -chdir=terraform validate -no-color
 (cd terraform && tflint --init && tflint --recursive --format compact)
 checkov -d terraform --framework terraform --compact --quiet
-checkov -d . --framework kubernetes --compact --quiet
+checkov -d . --framework kubernetes --compact --quiet --skip-path charts
 bash -n scripts/validate-k8s.sh
 bash -n clusters/dev/bootstrap/bootstrap.sh
+bash -n scripts/teardown.sh
 bash scripts/validate-k8s.sh
-yamllint -c .yamllint.yml .github clusters platform apps
+yamllint -c .yamllint.yml .github clusters platform apps charts
 actionlint -color
 gitleaks detect --source . --verbose
 ```
 
-`scripts/validate-k8s.sh` renders all six pinned platform/bootstrap charts and validates rendered resources plus repository raw manifests with kubeconform strict schemas and the pinned CRD catalog. CRD definition envelopes emitted by upstream charts are skipped via kubeconform `-skip CustomResourceDefinition` because no default schema exists; all custom resource instances (`CiliumNetworkPolicy`, `EC2NodeClass`, `NodePool`, `Application`, `AppProject`, `ClusterSecretStore`, `ExternalSecret`) are strictly validated.
+`scripts/validate-k8s.sh` fully lints and renders **10 charts** (the six PR #2
+charts + local gateway chart + kube-prometheus-stack `96.9.1` + Loki `7.7.0` +
+Alloy `1.17.0`) with Helm `3.22.2`, and runs kubeconform `v0.8.0` in strict mode
+against Kubernetes `1.36.0` schemas plus the pinned Datree CRDs-catalog commit
+`6e41066928e40c53fca051e347546547ec96bb43`. It validates every rendered chart
+and raw repository manifest (including `ServiceMonitor`, `PrometheusRule`,
+`ExternalSecret`, `Application`, `AppProject`, Cilium/Karpenter CRDs); CRD
+envelopes are skipped with `-skip CustomResourceDefinition` because they have no
+default schema.
 
-## Security and Repository Rules
+CI Checkov runs three scans (Checkov `3.4.15`, action pinned by SHA):
 
-- No AWS account IDs, personal emails, credentials, or plaintext Kubernetes `Secret` manifests are committed.
-- Terraform state, `terraform.tfvars`, and `.terraform/` are git-ignored; `.terraform.lock.hcl` is committed.
-- `main` is protected by required check `ci` (strict), linear history, conversation resolution, admin enforcement, and blocked force pushes/deletions.
-- Report vulnerabilities privately via [SECURITY.md](SECURITY.md).
+| Scan | Result | Notes |
+| --- | --- | --- |
+| Terraform (`terraform/`) | 102 passed, 0 failed, 6 skipped | Skips are documented lab exceptions: three generated gateway secrets + Grafana admin (`CKV2_AWS_57` rotation) and existing RDS/CloudWatch lab skips |
+| Raw Kubernetes (repository, `skip_path: charts`) | 0 failed | Raw manifests are mostly CRs; workload checks run against the rendered chart |
+| Rendered gateway (`charts/mcp-oauth21-security-gateway` via Helm, `.ci/rendered/gateway`) | 182 passed, 0 failed, 2 skipped | Two narrow inline annotation skips on the gateway Deployment: `CKV_K8S_35` (Project 2 requires secret values as env vars; distroless has no file-loading wrapper; no plaintext Secret in Git) and `CKV_K8S_43` (Project 2 publishes no image digest; operator supplies it, skip disappears when `image.digest` is set) |
+
+The rendered gateway output directory `.ci/` is ephemeral and git-ignored.
+`make validate-all` runs the local equivalents; `make gateway-checkov` renders
+the gateway chart to `.ci/rendered/gateway` and scans it with Checkov.
+
+## CKA and Terraform Associate Competency Map
+
+### Certified Kubernetes Administrator (CKA)
+
+| CKA domain | Where it is demonstrated | Evidence / runbook |
+| --- | --- | --- |
+| Cluster architecture, installation, configuration | EKS `1.36` Terraform module, managed node group, KMS envelope encryption, Pod Identity, Cilium overlay CNI, kube-proxy replacement, VPC endpoints | `terraform/eks.tf`, `terraform/iam.tf`, `platform/cilium/values.yaml`, [ADR-001](docs/adr/ADR-001-eks-foundation.md), [ADR-002](docs/adr/ADR-002-cilium-karpenter-and-gitops-platform.md) |
+| Workloads and scheduling | Gateway Deployment (2 replicas, rolling `maxUnavailable: 0`, probes, resources), PDB, HPA, soft topology spread, Karpenter taint toleration, NodePools/EC2NodeClass | `charts/mcp-oauth21-security-gateway/`, `platform/karpenter/`, [Runbook 02](docs/runbooks/02-zero-downtime-upgrade-drill.md), [Runbook 03](docs/runbooks/03-pod-troubleshooting-playbook.md) |
+| Services and networking | ClusterIP Services, optional ALB Ingress, NetworkPolicy default-deny + explicit allows, Cilium/Hubble metrics, CoreDNS, Service/EndpointSlice debugging | `platform/network-policies/`, chart `templates/networkpolicy.yaml` + `templates/ingress.yaml`, `platform/observability/config/servicemonitor-*.yaml`, [Runbook 03](docs/runbooks/03-pod-troubleshooting-playbook.md) |
+| Storage | Ephemeral emptyDir for Prometheus/Alertmanager/Loki/Alloy with explicit tradeoffs; RDS persistence and backup/PITR awareness; KMS-encrypted EBS via Karpenter EC2NodeClass | `platform/observability/*/values.yaml`, `terraform/rds.tf`, [Runbook 01](docs/runbooks/01-etcd-and-control-plane-backup-awareness.md) |
+| Troubleshooting | Structured pod triage (Pending, image pull, CrashLoop, probes, DNS, NetworkPolicy/Hubble drops, ESO, Argo CD sync), Cilium status/logs, reconciliation checks | [Runbook 03](docs/runbooks/03-pod-troubleshooting-playbook.md), [Runbook 02](docs/runbooks/02-zero-downtime-upgrade-drill.md) |
+| Security | RBAC/AppProjects, PSA restricted/baseline, non-root/read-only/seccomp/drop ALL pods, NetworkPolicies, ESO + Pod Identity, no plaintext secrets, KMS encryption | `clusters/dev/projects/`, `platform/namespaces/namespaces.yaml`, chart templates, `terraform/secrets.tf` + `terraform/iam.tf`, [ADR-003](docs/adr/ADR-003-gitops-secrets-and-observability.md) |
+
+### HashiCorp Terraform Associate
+
+| Terraform Associate objective | Where it is demonstrated |
+| --- | --- |
+| IaC concepts and Terraform workflow (`init`, `validate`, `plan`, `apply`, `destroy`) | `terraform/`, manual quickstart, `scripts/teardown.sh`, CI runs fmt/init/validate only |
+| Providers and version constraints | `terraform/versions.tf` (`aws ~> 6.75`, `random ~> 3.9`, Terraform `>= 1.10.0`), committed `.terraform.lock.hcl` |
+| Resources, data sources, dependencies, and modules | VPC/KMS data sources and outputs consumed from Project 1; EKS, Karpenter, RDS, Secrets Manager, VPC endpoint, IAM resources; implicit references drive ordering |
+| Variables, outputs, locals, and tfvars files | `terraform/variables.tf`, `terraform/locals.tf`, `terraform/outputs.tf`, `terraform/terraform.tfvars.example`; real `terraform.tfvars` and state are git-ignored |
+| State management and remote state awareness | State contains generated secrets and is never committed; documented versioned/encrypted S3 backend recovery in [Runbook 01](docs/runbooks/01-etcd-and-control-plane-backup-awareness.md) |
+| Provisioners and lifecycle behavior | No provisioners; bootstrap is a separate explicit shell script (`clusters/dev/bootstrap/bootstrap.sh`), avoiding Terraform-time cluster coupling; deletion/update behaviors documented for teardown/upgrade |
+| Terraform Cloud/Enterprise vs. OSS workflow | OSS CLI/local backend with AWS Secrets Manager and ESO for runtime secrets; CI performs static validation only (no cloud state mutation) |
+| Security and secrets hygiene | Generated RDS password, JWT seed, trace KEK, and Grafana admin password stored in Secrets Manager + Terraform state (sensitive); Checkov scans Terraform with narrow documented skips |
+
+## Cost and Teardown
+
+### Lab cost drivers
+
+This blueprint avoids a NAT Gateway and external log SaaS, but it is still a
+real AWS footprint while running. Main drivers in `ap-south-1` (verify current
+AWS pricing before running):
+
+- **EKS control plane** hourly cluster fee.
+- **EC2**: minimal `t3.medium`-class managed bootstrap node group plus Karpenter
+  Spot (weight 80) / On-Demand fallback nodes when workloads request capacity.
+  Gateway requests `2 x 100m CPU / 128Mi`; observability is small but adds pods.
+- **RDS** `db.t4g.micro` single-AZ in the disposable lab (Multi-AZ in secure
+  defaults), 20 GiB gp3 storage minimum, backups/Performance Insights.
+- **VPC interface endpoints** per AZ-hour for ECR API/DKR, EKS, EC2, ELB, Logs,
+  Secrets Manager, KMS, SQS, STS, EKS Auth, Autoscaling (created only if missing);
+  S3 gateway endpoint is free.
+- **KMS**, **CloudWatch Logs** (365-day retention default in example), four
+  Secrets Manager secrets, and small EBS volumes for nodes.
+- **No cost:** NAT Gateway (none), Loki/Prometheus PVCs (emptyDir), node-exporter
+  DaemonSet (disabled), caches/MinIO/canary (disabled), external MCP egress
+  (in-cluster stub).
+
+### Teardown (guarded, one command)
+
+```bash
+CONFIRM_TEARDOWN=destroy-eks-gitops-platform bash scripts/teardown.sh
+```
+
+Without the exact `CONFIRM_TEARDOWN` value the script refuses to act. With it,
+the script:
+
+1. Verifies `kubectl`/`terraform`, reads `cluster_name`/`cluster_arn` outputs,
+   requires the current kubeconfig context to match `eks-gitops-dev`, and checks
+   API reachability; aborts on any mismatch.
+2. Disables `platform-root` Argo CD auto-sync and deletes gateway/observability
+   Applications (foreground cascade) so LoadBalancer/Ingress resources are
+   released while controllers are still alive.
+3. Deletes the `karpenter-nodepools` Application and waits for NodePools,
+   NodeClaims, Karpenter-labelled nodes, and (when `aws` CLI is authenticated)
+   Karpenter-tagged EC2 instances to disappear while the Karpenter controller is
+   still running.
+4. Deletes any remaining Ingress/LoadBalancer Services and waits for LBC-tagged
+   ALBs to disappear.
+5. Deletes remaining Applications (controllers before Cilium, `namespaces` last)
+   and runs `terraform -chdir=terraform destroy -auto-approve -input=false`.
+
+After teardown, verify in the AWS console that no EKS clusters, RDS instances,
+load balancers, or Karpenter EC2 instances remain. The example `terraform.tfvars`
+uses disposable-lab settings (`db_skip_final_snapshot = true`,
+`secret_recovery_window_in_days = 0`, deletion protection off); use the secure
+defaults for any shared or production environment.
+
+## Runbooks and Architecture Decisions
+
+- [ADR-001: EKS Foundation](docs/adr/ADR-001-eks-foundation.md)
+- [ADR-002: Cilium Overlay CNI, Karpenter NodePools, and GitOps Boundaries](docs/adr/ADR-002-cilium-karpenter-and-gitops-platform.md)
+- [ADR-003: GitOps Secrets, Gateway Workload Hardening, and Observability](docs/adr/ADR-003-gitops-secrets-and-observability.md)
+- [Runbook 01: etcd and Control-Plane Backup Awareness (EKS)](docs/runbooks/01-etcd-and-control-plane-backup-awareness.md)
+- [Runbook 02: Zero-Downtime Kubernetes Upgrade Drill](docs/runbooks/02-zero-downtime-upgrade-drill.md)
+- [Runbook 03: Pod Troubleshooting Playbook](docs/runbooks/03-pod-troubleshooting-playbook.md)
+- [Observability stack guide](platform/observability/README.md)
+- [Gateway chart guide](charts/mcp-oauth21-security-gateway/README.md)
+- [Argo CD bootstrap and App-of-Apps](clusters/dev/README.md)
 
 ## Related Projects
 
-- [aws-zero-trust-landing-zone-tf](https://github.com/kpdagrt22/aws-zero-trust-landing-zone-tf) — Project 1 landing-zone VPC, KMS, and security baseline.
-- [mcp-oauth21-security-gateway](https://github.com/kpdagrt22/mcp-oauth21-security-gateway) — Project 2 OAuth 2.1 + MCP security gateway.
+- [aws-zero-trust-landing-zone-tf](https://github.com/kpdagrt22/aws-zero-trust-landing-zone-tf) — Project 1: VPC, KMS, VPC endpoints, security baseline consumed by this repository.
+- [mcp-oauth21-security-gateway](https://github.com/kpdagrt22/mcp-oauth21-security-gateway) — Project 2: OAuth 2.1 + MCP security gateway image and runtime contract deployed by `charts/mcp-oauth21-security-gateway`.

@@ -28,6 +28,7 @@ kubeconfig
 # Build output, logs, and tool caches
 /bin/
 /dist/
+/.ci/
 *.log
 *.tmp
 __pycache__/
