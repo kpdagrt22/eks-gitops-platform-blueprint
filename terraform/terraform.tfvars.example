@@ -1,0 +1,61 @@
+# Example values only. Copy real values from Project 1 outputs:
+#   terraform -chdir=../aws-zero-trust-landing-zone-tf/live/dev output -json
+# Do not commit terraform.tfvars or real account-specific ARNs/CIDRs.
+
+aws_region  = "ap-south-1"
+environment = "dev"
+name_prefix = "eks-gitops"
+
+# Project 1 outputs:
+vpc_id         = "<project1-vpc-id>"
+vpc_cidr_block = "10.20.0.0/16"
+public_subnet_ids = [
+  "<project1-public-subnet-1>",
+  "<project1-public-subnet-2>",
+]
+private_subnet_ids = [
+  "<project1-private-subnet-1>",
+  "<project1-private-subnet-2>",
+]
+kms_key_arn = "<project1-kms-key-arn>"
+interface_endpoint_ids = {
+  "ecr.api" = "<project1-ecr-api-vpce-id>"
+  "ecr.dkr" = "<project1-ecr-dkr-vpce-id>"
+  "sts"     = "<project1-sts-vpce-id>"
+}
+
+create_missing_interface_endpoints = true
+additional_interface_endpoints     = ["eks", "ec2", "elasticloadbalancing", "logs", "secretsmanager", "kms", "sqs", "eks-auth", "autoscaling"]
+
+# EKS 1.36 is the approved baseline (Cilium 1.20.6 e2e-tested matrix + Karpenter 1.15.5).
+kubernetes_version = "1.36"
+
+# Public API endpoint stays enabled but restricted to the operator CIDR.
+# Replace this RFC 5737 documentation range with <operator-public-ip>/32.
+# Never use 0.0.0.0/0; set cluster_endpoint_public_access = false for private-only.
+cluster_endpoint_public_access       = true
+cluster_endpoint_public_access_cidrs = ["203.0.113.0/24"]
+
+bootstrap_node_instance_types = ["t3.medium"]
+cluster_log_retention_days    = 365
+
+# Gateway RDS PostgreSQL 16 + Secrets Manager.
+db_engine_version           = "16"
+db_instance_class           = "db.t4g.micro"
+db_name                     = "gateway"
+db_username                 = "gateway_app"
+db_allocated_storage        = 20
+db_max_allocated_storage    = 100
+db_backup_retention_period  = 7
+db_apply_immediately        = true
+
+# Disposable lab teardown overrides. Secure defaults in variables.tf are:
+#   cluster_deletion_protection = true, db_multi_az = true,
+#   db_deletion_protection = true, db_skip_final_snapshot = false,
+#   secret_recovery_window_in_days = 7
+# Use the secure defaults for any shared or production environment.
+cluster_deletion_protection   = false
+db_multi_az                   = false
+db_deletion_protection        = false
+db_skip_final_snapshot        = true
+secret_recovery_window_in_days = 0
