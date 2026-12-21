@@ -1,0 +1,45 @@
+# Terraform state, plans, and local provider cache (commit .terraform.lock.hcl)
+.terraform/
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+terraform.tfvars
+*.auto.tfvars
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+kubeconfig
+*.kubeconfig
+*.kubeconfig.*
+
+# Build output, logs, and tool caches
+/bin/
+/dist/
+*.log
+*.tmp
+__pycache__/
+*.pyc
+.pytest_cache/
+.yamllint-cache/
+
+# IDE and OS artifacts
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
