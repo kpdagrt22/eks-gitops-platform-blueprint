@@ -1,0 +1,156 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-mcp-gateway
+  namespace: observability
+  labels:
+    app.kubernetes.io/part-of: eks-gitops-platform-blueprint
+    grafana_dashboard: "1"
+  annotations:
+    grafana_folder: "MCP Gateway"
+data:
+  mcp-oauth21-security-gateway.json: |-
+    {
+      "annotations": {"list": []},
+      "editable": true,
+      "fiscalYearStartMonth": 0,
+      "graphTooltip": 0,
+      "id": null,
+      "links": [],
+      "panels": [
+        {
+          "collapsed": false,
+          "gridPos": {"h": 1, "w": 24, "x": 0, "y": 0},
+          "id": 1,
+          "panels": [],
+          "title": "MCP Gateway Overview",
+          "type": "row"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 1},
+          "id": 2,
+          "targets": [
+            {
+              "expr": "sum by (route, status_class) (rate(gateway_http_requests_total[5m]))",
+              "legendFormat": "{{route}} {{status_class}}",
+              "refId": "A"
+            }
+          ],
+          "title": "HTTP Requests by Route and Status Class",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 1},
+          "id": 3,
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.50, sum by (le) (rate(gateway_http_request_duration_seconds_bucket{route!~\"healthz|readyz\"}[5m])))",
+              "legendFormat": "p50",
+              "refId": "A"
+            },
+            {
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(gateway_http_request_duration_seconds_bucket{route!~\"healthz|readyz\"}[5m])))",
+              "legendFormat": "p95",
+              "refId": "B"
+            },
+            {
+              "expr": "histogram_quantile(0.99, sum by (le) (rate(gateway_http_request_duration_seconds_bucket{route!~\"healthz|readyz\"}[5m])))",
+              "legendFormat": "p99",
+              "refId": "C"
+            }
+          ],
+          "title": "HTTP Latency (p50 / p95 / p99)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []},
+          "gridPos": {"h": 8, "w": 8, "x": 0, "y": 9},
+          "id": 4,
+          "targets": [
+            {
+              "expr": "sum by (event) (rate(gateway_oauth_events_total[5m]))",
+              "legendFormat": "{{event}}",
+              "refId": "A"
+            }
+          ],
+          "title": "OAuth Events",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []},
+          "gridPos": {"h": 8, "w": 8, "x": 8, "y": 9},
+          "id": 5,
+          "targets": [
+            {
+              "expr": "sum by (reason) (rate(gateway_oauth_rejections_total[5m]))",
+              "legendFormat": "{{reason}}",
+              "refId": "A"
+            }
+          ],
+          "title": "OAuth Rejections by Reason",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []},
+          "gridPos": {"h": 8, "w": 8, "x": 16, "y": 9},
+          "id": 6,
+          "targets": [
+            {
+              "expr": "sum by (decision) (rate(gateway_mcp_decisions_total[5m]))",
+              "legendFormat": "{{decision}}",
+              "refId": "A"
+            }
+          ],
+          "title": "MCP Decisions",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+          "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []},
+          "gridPos": {"h": 8, "w": 24, "x": 0, "y": 17},
+          "id": 7,
+          "targets": [
+            {
+              "expr": "sum by (operation, outcome) (rate(gateway_audit_operations_total[5m]))",
+              "legendFormat": "{{operation}} {{outcome}}",
+              "refId": "A"
+            }
+          ],
+          "title": "Audit Encrypt / Persist Operations",
+          "type": "timeseries"
+        }
+      ],
+      "refresh": "30s",
+      "schemaVersion": 39,
+      "tags": ["mcp", "oauth21", "gateway", "security"],
+      "templating": {
+        "list": [
+          {
+            "current": {},
+            "hide": 0,
+            "includeAll": false,
+            "label": "Prometheus",
+            "multi": false,
+            "name": "DS_PROMETHEUS",
+            "options": [],
+            "query": "prometheus",
+            "refresh": 1,
+            "regex": "",
+            "skipUrlSync": false,
+            "type": "datasource"
+          }
+        ]
+      },
+      "time": {"from": "now-1h", "to": "now"},
+      "timezone": "utc",
+      "title": "MCP OAuth 2.1 Security Gateway",
+      "uid": "mcp-oauth21-security-gateway",
+      "version": 1
+    }

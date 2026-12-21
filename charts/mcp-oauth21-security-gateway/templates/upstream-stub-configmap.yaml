@@ -1,0 +1,103 @@
+{{- if .Values.upstreamStub.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "gateway.fullname" . }}-upstream-stub
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "gateway.labels" . | nindent 4 }}
+data:
+  stub.py: |-
+    #!/usr/bin/env python3
+    """Loopback/in-cluster JSON-RPC stub mirroring Project 2 dev-upstream behavior."""
+    import json
+    import os
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    HOST = "0.0.0.0"
+    PORT = int(os.environ.get("UPSTREAM_STUB_PORT", "8080"))
+    MAX_BODY = 1048576
+
+
+    def result_for(method, params):
+        if method == "initialize":
+            return {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "mcp-upstream-stub", "version": "0.1.0"},
+            }
+        if method == "ping":
+            return {}
+        if method == "tools/list":
+            return {
+                "tools": [
+                    {"name": "tickets.read", "description": "Development mock tool"},
+                    {"name": "tickets.update", "description": "Development mock tool"},
+                ]
+            }
+        if method == "tools/call":
+            name = ""
+            if isinstance(params, dict):
+                name = str(params.get("name", ""))
+            if not name:
+                name = "unknown"
+            return {"content": [{"type": "text", "text": "stub executed " + name}]}
+        return {"ok": True}
+
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "mcp-upstream-stub/0.1.0"
+
+        def log_message(self, fmt, *args):
+            return
+
+        def _send_json(self, status, payload):
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/healthz":
+                self._send_json(200, {"status": "ok"})
+            else:
+                self._send_json(404, {"error": "not_found"})
+
+        def do_POST(self):
+            if self.path not in ("/mcp", "/"):
+                self._send_json(404, {"error": "not_found"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > MAX_BODY:
+                    raise ValueError("body size")
+                request = json.loads(self.rfile.read(length))
+                if (
+                    not isinstance(request, dict)
+                    or request.get("jsonrpc") != "2.0"
+                    or not isinstance(request.get("method"), str)
+                    or not request["method"].strip()
+                ):
+                    raise ValueError("invalid json-rpc")
+            except Exception:
+                self._send_json(400, {"error": "invalid JSON-RPC request"})
+                return
+            if "id" not in request:
+                self.send_response(202)
+                self.end_headers()
+                return
+            self._send_json(
+                200,
+                {
+                    "jsonrpc": "2.0",
+                    "id": request["id"],
+                    "result": result_for(request["method"], request.get("params") or {}),
+                },
+            )
+
+
+    if __name__ == "__main__":
+        ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+{{- end }}

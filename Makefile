@@ -4,13 +4,16 @@ SHELL := bash
 TERRAFORM ?= terraform
 TFLINT ?= tflint
 CHECKOV ?= checkov
+HELM ?= helm
 YAMLLINT ?= yamllint
 ACTIONLINT ?= actionlint
 TF_DIR ?= terraform
 K8S_VALIDATE_SCRIPT ?= scripts/validate-k8s.sh
 GITOPS_BOOTSTRAP_SCRIPT ?= clusters/dev/bootstrap/bootstrap.sh
+TEARDOWN_SCRIPT ?= scripts/teardown.sh
+RENDER_GATEWAY_DIR ?= .ci/rendered/gateway
 
-.PHONY: fmt tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s yamllint k8s-lint gitops-bootstrap actionlint validate-all
+.PHONY: fmt tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-render gateway-checkov yamllint k8s-lint gitops-bootstrap gitops-teardown actionlint validate-all
 
 fmt:
 	$(TERRAFORM) fmt -recursive $(TF_DIR)
@@ -30,20 +33,35 @@ tf-checkov:
 	$(CHECKOV) -d $(TF_DIR) --framework terraform --compact --quiet
 
 tf-checkov-k8s:
-	$(CHECKOV) -d . --framework kubernetes --compact --quiet
+	$(CHECKOV) -d . --framework kubernetes --compact --quiet --skip-path charts
+
+gateway-render:
+	mkdir -p $(RENDER_GATEWAY_DIR)
+	$(HELM) template mcp-oauth21-security-gateway charts/mcp-oauth21-security-gateway \
+		--namespace apps \
+		--values charts/mcp-oauth21-security-gateway/values.yaml \
+		--skip-tests > $(RENDER_GATEWAY_DIR)/gateway.yaml
+
+gateway-checkov: gateway-render
+	$(CHECKOV) -d $(RENDER_GATEWAY_DIR) --framework kubernetes --compact --quiet
 
 yamllint:
-	$(YAMLLINT) -c .yamllint.yml .github clusters platform apps
+	$(YAMLLINT) -c .yamllint.yml .github clusters platform apps charts
 
 k8s-lint:
 	bash -n $(K8S_VALIDATE_SCRIPT)
 	bash -n $(GITOPS_BOOTSTRAP_SCRIPT)
+	bash -n $(TEARDOWN_SCRIPT)
 	bash $(K8S_VALIDATE_SCRIPT)
 
 gitops-bootstrap:
 	bash $(GITOPS_BOOTSTRAP_SCRIPT)
 
+gitops-teardown:
+	@echo "Guarded teardown is intentionally not run by make; execute explicitly:"
+	@echo "  CONFIRM_TEARDOWN=destroy-eks-gitops-platform bash $(TEARDOWN_SCRIPT)"
+
 actionlint:
 	$(ACTIONLINT) -color
 
-validate-all: tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s yamllint k8s-lint actionlint
+validate-all: tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-checkov yamllint k8s-lint actionlint

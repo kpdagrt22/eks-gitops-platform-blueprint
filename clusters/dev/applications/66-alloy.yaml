@@ -1,23 +1,28 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: apps
+  name: alloy
   namespace: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
   annotations:
-    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-wave: "10"
 spec:
-  project: apps
-  source:
-    repoURL: https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
-    targetRevision: main
-    path: apps
-    directory:
-      recurse: true
+  project: observability
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: alloy
+      targetRevision: 1.17.0
+      helm:
+        releaseName: alloy
+        valueFiles:
+          - $values/platform/observability/alloy/values.yaml
+    - repoURL: https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
+      targetRevision: main
+      ref: values
   destination:
     server: https://kubernetes.default.svc
-    namespace: apps
+    namespace: observability
   syncPolicy:
     automated:
       prune: true

@@ -1,0 +1,23 @@
+# Intra-namespace traffic for Prometheus, Grafana, Loki, Alloy, Alertmanager,
+# kube-state-metrics, and the Prometheus Operator. External traffic remains
+# default-denied.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-observability-internal
+  namespace: observability
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability

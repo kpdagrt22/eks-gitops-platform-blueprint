@@ -12,6 +12,11 @@ resource "random_password" "db" {
   special = false
 }
 
+resource "random_password" "grafana_admin" {
+  length  = 32
+  special = false
+}
+
 resource "aws_secretsmanager_secret" "database_url" {
   #checkov:skip=CKV2_AWS_57:Lab database URL secret is generated per stack; production should add a rotation Lambda that updates the RDS master password and secret version together.
   name                    = "${local.name}/gateway/database-url"
@@ -61,4 +66,22 @@ resource "aws_secretsmanager_secret" "trace_kek" {
 resource "aws_secretsmanager_secret_version" "trace_kek" {
   secret_id     = aws_secretsmanager_secret.trace_kek.id
   secret_string = random_id.trace_kek.b64_url
+}
+
+resource "aws_secretsmanager_secret" "grafana_admin" {
+  #checkov:skip=CKV2_AWS_57:Grafana lab admin credential is generated per stack and synced by External Secrets; production should use SSO and a documented rotation runbook rather than an ad-hoc Lambda.
+  name                    = "${local.name}/grafana/admin"
+  description             = "Grafana local admin credential JSON (admin-user and admin-password) consumed by External Secrets Operator."
+  kms_key_id              = var.kms_key_arn
+  recovery_window_in_days = var.secret_recovery_window_in_days
+
+  tags = merge(local.tags, { Name = "${local.name}-grafana-admin" })
+}
+
+resource "aws_secretsmanager_secret_version" "grafana_admin" {
+  secret_id = aws_secretsmanager_secret.grafana_admin.id
+  secret_string = jsonencode({
+    admin-user     = "admin"
+    admin-password = random_password.grafana_admin.result
+  })
 }

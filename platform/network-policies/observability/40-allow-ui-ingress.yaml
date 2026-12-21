@@ -1,5 +1,7 @@
-# Grafana is expected behind the public ALB in PR #3; allow ALB/VPC ingress
-# only to the Grafana HTTP port.
+# UI and operator access from inside the VPC CIDR: Grafana HTTP (3000) and
+# Prometheus HTTP (9090) for kubectl port-forward (served through the
+# EKS-managed kube-apiserver ENIs) and internal lab browsing. External ingress
+# remains default-denied; put an ALB/Ingress in front of Grafana if needed.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -16,3 +18,5 @@ spec:
       ports:
         - protocol: TCP
           port: 3000
+        - protocol: TCP
+          port: 9090

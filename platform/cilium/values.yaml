@@ -33,6 +33,7 @@ operator:
   skipCRDCreation: false
   prometheus:
     enabled: true
+    metricsService: true
 
 # Hubble metrics are exposed for PR #3 ServiceMonitors; relay/UI remain off.
 hubble:
@@ -56,3 +57,4 @@ hubble:
 
 prometheus:
   enabled: true
+  metricsService: true

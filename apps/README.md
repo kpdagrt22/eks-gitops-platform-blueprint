@@ -1,26 +1,56 @@
 # Applications (`apps/`)
 
-This directory is the Argo CD application layer. Mega-PR #2 creates the namespace,
-the ESO `ExternalSecret` contract, and the app-scoped NetworkPolicies. Mega-PR #3
-adds the Project 2 `mcp-oauth21-security-gateway` Helm chart/deployment here (or
-as a pinned chart Application) using the pre-created runtime Secret.
+`apps/` is the namespace-level application area for the `apps` namespace. The
+Project 2 `mcp-oauth21-security-gateway` workload is not stored as raw manifests
+here; it is packaged as a Helm chart in
+[`charts/mcp-oauth21-security-gateway/`](../charts/mcp-oauth21-security-gateway/README.md)
+and reconciled by the Argo CD Application
+[`clusters/dev/applications/55-gateway.yaml`](../clusters/dev/applications/55-gateway.yaml)
+(sync wave `15`).
 
-Runtime secret contract (created by External Secrets Operator, never committed):
+## What lives where
 
-- Kubernetes Secret `apps/gateway-runtime-secrets` with keys:
-  - `GATEWAY_DATABASE_URL`
-  - `GATEWAY_JWT_PRIVATE_KEY`
-  - `GATEWAY_TRACE_KEK`
+| Concern | Location |
+| --- | --- |
+| Gateway Deployment, Service, ServiceAccount, ConfigMap policy, PDB, HPA, ServiceMonitor, NetworkPolicy, optional ALB Ingress, optional upstream stub | `charts/mcp-oauth21-security-gateway/` |
+| Gateway `ExternalSecret` (`gateway-runtime-secrets`) mapping the three Secrets Manager keys | `charts/mcp-oauth21-security-gateway/templates/externalsecret.yaml` (replaces the PR #2 standalone manifest) |
+| Namespace `apps` (Pod Security `restricted`) | `platform/namespaces/namespaces.yaml` |
+| Baseline default-deny, DNS, and kube-apiserver NetworkPolicies for `apps` | `platform/network-policies/apps/` |
+| Gateway-specific ingress/egress NetworkPolicies (ALB 8080, Prometheus 9090, DNS, RDS 5432, upstream stub) | Rendered by the gateway chart so they version with the workload |
 
-Workload requirements for PR #3:
+The former `apps/gateway/external-secret.yaml` was removed in favour of
+chart-owned `ExternalSecret` generation, preserving a single Argo CD owner for
+the gateway runtime Secret (no plaintext `Secret` manifest exists in Git).
 
-- Container user `65532:65532`, read-only root filesystem, no shell, non-root
-  and restricted Pod Security context; ports `8080` (public HTTP) and `9090`
-  (internal Prometheus metrics only).
-- Labels `app.kubernetes.io/name: mcp-oauth21-security-gateway` on gateway pods
-  to match the NetworkPolicies and allow ALB ingress on 8080 and Prometheus
-  scraping on 9090.
-- Toleration for Karpenter's workload taint `dedicated=workloads:NoSchedule`,
-  and no toleration for bootstrap system placement unless explicitly intended.
-- ServiceMonitor and Grafana dashboard are added in PR #3 after
-  `kube-prometheus-stack` installs the `monitoring.coreos.com` CRDs.
+## Runtime secret contract (ESO-managed)
+
+Kubernetes Secret `apps/gateway-runtime-secrets` is created by External Secrets
+Operator from `ClusterSecretStore/aws-secretsmanager` and contains:
+
+- `GATEWAY_DATABASE_URL` ← `eks-gitops-dev/gateway/database-url`
+- `GATEWAY_JWT_PRIVATE_KEY` ← `eks-gitops-dev/gateway/jwt-private-key`
+- `GATEWAY_TRACE_KEK` ← `eks-gitops-dev/gateway/trace-kek`
+
+The gateway consumes these as environment variables via `envFrom.secretRef`
+(Project 2's distroless binary reads them from the environment). Never commit
+Secret values or create plaintext Kubernetes `Secret` manifests in this
+directory.
+
+## Workload contract
+
+- Distroless image supplied by the operator (Project 2 repo does not push an
+  image in its CI); set `image.repository` and an immutable `image.digest` in
+  values.
+- User/group `65532:65532`, non-root, read-only root filesystem, dropped
+  capabilities, RuntimeDefault seccomp, no privilege escalation (satisfies
+  `restricted` PSA).
+- Ports `8080` (public HTTP `/healthz`, `/readyz`, OAuth/MCP) and `9090`
+  (metrics only).
+- Tolerates Karpenter workload taint `dedicated=workloads:NoSchedule`; runs two
+  replicas with PDB/HPA and soft anti-affinity for a single-node lab bootstrap.
+- Upstream MCP defaults to the in-cluster `mcp-upstream` stub
+  (`http://mcp-upstream.apps.svc.cluster.local:8080/mcp`) so the NAT-less VPC
+  needs no external egress. See the chart README to switch to a real in-cluster
+  upstream Service.
+
+See [`apps/gateway/README.md`](gateway/README.md) for the point-of-entry notes.

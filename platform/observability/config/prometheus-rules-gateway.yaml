@@ -1,0 +1,68 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: mcp-oauth21-security-gateway
+  namespace: observability
+  labels:
+    app.kubernetes.io/part-of: eks-gitops-platform-blueprint
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: mcp-oauth21-security-gateway.rules
+      rules:
+        - alert: MCPGatewayHighP95Latency
+          expr: |
+            histogram_quantile(0.95,
+              sum by (le, route) (
+                rate(gateway_http_request_duration_seconds_bucket{route!~"healthz|readyz"}[5m])
+              )
+            ) > 1.5
+          for: 10m
+          labels:
+            severity: warning
+            service: mcp-oauth21-security-gateway
+          annotations:
+            summary: "Gateway p95 latency above 1.5s"
+            description: "Route {{ $labels.route }} has p95 latency above 1.5s for 10 minutes."
+        - alert: MCPGatewayHigh5xxRate
+          expr: |
+            (
+              sum(rate(gateway_http_requests_total{status_class="5xx"}[5m]))
+              /
+              clamp_min(sum(rate(gateway_http_requests_total[5m])), 0.001)
+            ) > 0.05
+          for: 5m
+          labels:
+            severity: critical
+            service: mcp-oauth21-security-gateway
+          annotations:
+            summary: "Gateway 5xx error ratio above 5%"
+            description: "More than 5% of gateway HTTP requests have returned 5xx for 5 minutes."
+        - alert: MCPGatewayOAuthRejectionSpike
+          expr: sum(rate(gateway_oauth_rejections_total[5m])) > 1
+          for: 5m
+          labels:
+            severity: warning
+            service: mcp-oauth21-security-gateway
+          annotations:
+            summary: "OAuth rejection rate spike"
+            description: "Gateway OAuth rejections exceed 1/s over 5 minutes; inspect rejection reasons for abuse or client misconfiguration."
+        - alert: MCPGatewayDeniedToolSpike
+          expr: |
+            sum(rate(gateway_mcp_decisions_total{decision=~"deny|method_denied|rate_limited"}[5m])) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+            service: mcp-oauth21-security-gateway
+          annotations:
+            summary: "MCP policy denial/rate-limit spike"
+            description: "Gateway is denying, blocking, or rate-limiting MCP calls above 0.5/s for 5 minutes."
+        - alert: MCPGatewayAuditError
+          expr: sum(rate(gateway_audit_operations_total{outcome="error"}[5m])) > 0
+          for: 5m
+          labels:
+            severity: critical
+            service: mcp-oauth21-security-gateway
+          annotations:
+            summary: "Gateway audit persistence/encryption errors"
+            description: "Audit encrypt or persist operations are failing; investigate database and KMS health immediately."

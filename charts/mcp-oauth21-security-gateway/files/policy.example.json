@@ -1,0 +1,127 @@
+{
+  "version": "1.0",
+  "agents": [
+    {
+      "id": "support-triage",
+      "subject": "agent:support-triage",
+      "description": "Bound support triage agent scoped to a single tenant.",
+      "scopes": ["mcp:tools:read", "mcp:tools:call"],
+      "roles": ["support-agent"],
+      "attributes": {
+        "tenant": "acme-dev",
+        "region": "ap-south-1",
+        "clearance": "standard"
+      }
+    }
+  ],
+  "tools": {
+    "tickets.read": {
+      "description": "Read support tickets within the bound tenant.",
+      "requiredScopes": ["mcp:tools:read"],
+      "rules": [
+        {
+          "id": "allow-same-tenant-support",
+          "effect": "allow",
+          "roles": ["support-agent"],
+          "when": {
+            "all": [
+              {
+                "attribute": "agent.attributes.tenant",
+                "operator": "equals",
+                "valueFrom": "arguments.tenant"
+              },
+              {
+                "attribute": "agent.attributes.clearance",
+                "operator": "in",
+                "value": ["standard", "elevated"]
+              }
+            ]
+          }
+        }
+      ],
+      "redaction": [
+        {
+          "argument": "arguments.customer.email",
+          "strategy": "mask"
+        },
+        {
+          "argument": "arguments.internal_notes",
+          "strategy": "remove"
+        }
+      ],
+      "rateLimit": {
+        "requests": 60,
+        "windowSeconds": 60,
+        "scope": "agent"
+      }
+    },
+    "tickets.update": {
+      "description": "Update support tickets within the bound tenant, with a deny rule for critical priority changes.",
+      "requiredScopes": ["mcp:tools:call"],
+      "rules": [
+        {
+          "id": "deny-critical-priority-for-support",
+          "effect": "deny",
+          "roles": ["support-agent"],
+          "when": {
+            "attribute": "arguments.priority",
+            "operator": "equals",
+            "value": "critical"
+          }
+        },
+        {
+          "id": "allow-same-tenant-support",
+          "effect": "allow",
+          "roles": ["support-agent"],
+          "when": {
+            "all": [
+              {
+                "attribute": "agent.attributes.tenant",
+                "operator": "equals",
+                "valueFrom": "arguments.tenant"
+              },
+              {
+                "attribute": "arguments.priority",
+                "operator": "in",
+                "value": ["low", "normal", "high"]
+              }
+            ]
+          }
+        }
+      ],
+      "redaction": [
+        {
+          "argument": "arguments.customer.phone",
+          "strategy": "hash"
+        }
+      ],
+      "rateLimit": {
+        "requests": 20,
+        "windowSeconds": 60,
+        "scope": "agent"
+      }
+    },
+    "billing.refund": {
+      "description": "Issue customer refunds; intentionally unavailable to the support-triage agent.",
+      "requiredScopes": ["mcp:billing:refund"],
+      "rules": [
+        {
+          "id": "allow-billing-admins",
+          "effect": "allow",
+          "roles": ["billing-admin"]
+        }
+      ],
+      "redaction": [
+        {
+          "argument": "arguments.payment.card_number",
+          "strategy": "remove"
+        }
+      ],
+      "rateLimit": {
+        "requests": 5,
+        "windowSeconds": 60,
+        "scope": "tool"
+      }
+    }
+  }
+}

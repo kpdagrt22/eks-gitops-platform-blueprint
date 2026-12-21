@@ -103,3 +103,8 @@ output "trace_kek_secret_arn" {
   description = "Secrets Manager ARN holding GATEWAY_TRACE_KEK."
   value       = aws_secretsmanager_secret.trace_kek.arn
 }
+
+output "grafana_admin_secret_arn" {
+  description = "Secrets Manager ARN holding the Grafana local admin credential JSON consumed by External Secrets Operator."
+  value       = aws_secretsmanager_secret.grafana_admin.arn
+}
