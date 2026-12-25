@@ -58,12 +58,11 @@ installed the `monitoring.coreos.com` CRDs.
 
 ## Gateway Image and Upstream Before First Sync
 
-- `apps` syncs the gateway chart with default placeholder image
-  `mcp-oauth21-security-gateway:1.0.0`. Project 2 does not publish an image.
-  Build and push the Project 2 distroless image to ECR (or another reachable
-  registry), then update `charts/mcp-oauth21-security-gateway/values.yaml`
-  `image.repository` and an immutable `image.digest` in a reviewed PR. The
-  gateway pods will show `ImagePullBackOff` until this is done.
+- `apps` syncs the gateway chart with the published image
+  `ghcr.io/kpdagrt22/mcp-oauth21-security-gateway:0.2.0`, pinned by digest. The
+  nodes cannot reach GHCR without a NAT gateway: copy the image to ECR first and
+  change `image.repository` (see step 2 in the [README](../../README.md)). Until
+  then the gateway pods show `ImagePullBackOff`.
 - By default the chart deploys a hardened in-cluster Python JSON-RPC
   `upstreamStub` (`Service/mcp-upstream` on port `8080`) and sets
   `GATEWAY_UPSTREAM_MCP_URL=http://mcp-upstream.apps.svc.cluster.local:8080/mcp`,

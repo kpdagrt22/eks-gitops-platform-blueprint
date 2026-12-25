@@ -7,13 +7,12 @@ metadata:
   labels:
     {{- include "gateway.labels" . | nindent 4 }}
   annotations:
-    # Narrow inline Checkov skip: Project 2 publishes no registry image/digest;
-    # set image.digest in values for an immutable deployment.
-    checkov.io/skip1: "CKV_K8S_43=Gateway image is operator-supplied from Project 2 and no published registry digest exists; set image.digest in values for an immutable deployment."
-    # Narrow inline Checkov skip: Project 2 requires the three ESO-managed secret
+    # Narrow inline Checkov skip, only when image.digest was emptied on purpose.
+    checkov.io/skip1: "CKV_K8S_43=image.digest is empty in these values; set it for an immutable deployment."
+    # Narrow inline Checkov skip: Project 2 requires the ESO-managed secret
     # values as environment variables; the distroless image has no wrapper to load
     # mounted files, and no plaintext Secret is stored in Git.
-    checkov.io/skip2: "CKV_K8S_35=Project 2 gateway contract requires the three ESO-managed secret values as environment variables; the distroless image has no wrapper to load mounted files, and no plaintext Secret is stored in Git."
+    checkov.io/skip2: "CKV_K8S_35=Project 2 gateway contract requires the ESO-managed secret values as environment variables; the distroless image has no wrapper to load mounted files, and no plaintext Secret is stored in Git."
 {{- else }}
 apiVersion: apps/v1
 kind: Deployment
@@ -23,10 +22,10 @@ metadata:
   labels:
     {{- include "gateway.labels" . | nindent 4 }}
   annotations:
-    # Narrow inline Checkov skip: Project 2 requires the three ESO-managed secret
+    # Narrow inline Checkov skip: Project 2 requires the ESO-managed secret
     # values as environment variables; the distroless image has no wrapper to load
     # mounted files, and no plaintext Secret is stored in Git.
-    checkov.io/skip1: "CKV_K8S_35=Project 2 gateway contract requires the three ESO-managed secret values as environment variables; the distroless image has no wrapper to load mounted files, and no plaintext Secret is stored in Git."
+    checkov.io/skip1: "CKV_K8S_35=Project 2 gateway contract requires the ESO-managed secret values as environment variables; the distroless image has no wrapper to load mounted files, and no plaintext Secret is stored in Git."
 {{- end }}
 spec:
   replicas: {{ .Values.replicaCount }}

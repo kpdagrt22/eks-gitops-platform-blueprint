@@ -97,6 +97,7 @@ data "aws_iam_policy_document" "external_secrets" {
       aws_secretsmanager_secret.database_url.arn,
       aws_secretsmanager_secret.jwt_private_key.arn,
       aws_secretsmanager_secret.trace_kek.arn,
+      aws_secretsmanager_secret.approvers.arn,
       aws_secretsmanager_secret.grafana_admin.arn,
     ]
   }
@@ -117,7 +118,7 @@ data "aws_iam_policy_document" "external_secrets" {
 
 resource "aws_iam_role" "external_secrets" {
   name                 = "${local.name}-external-secrets"
-  description          = "External Secrets Operator role assumed via EKS Pod Identity, scoped to the three gateway secrets and the Grafana admin credential only."
+  description          = "External Secrets Operator role assumed via EKS Pod Identity, scoped to the gateway secrets and the Grafana admin credential only."
   assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume_role.json
   max_session_duration = 3600
 
@@ -126,7 +127,7 @@ resource "aws_iam_role" "external_secrets" {
 
 resource "aws_iam_policy" "external_secrets" {
   name        = "${local.name}-external-secrets"
-  description = "Read the three gateway secrets and Grafana admin credential and decrypt only through Secrets Manager."
+  description = "Read the gateway secrets and Grafana admin credential and decrypt only through Secrets Manager."
   policy      = data.aws_iam_policy_document.external_secrets.json
 
   tags = merge(local.tags, { Name = "${local.name}-external-secrets" })

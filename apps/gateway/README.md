@@ -10,14 +10,14 @@ through Argo CD Application
 
 | Item | Value |
 | --- | --- |
-| Chart | `charts/mcp-oauth21-security-gateway` (`0.1.0`, app `1.0.0`) |
+| Chart | `charts/mcp-oauth21-security-gateway` (`0.2.0`, app `0.2.0`) |
 | Namespace | `apps` (Pod Security `restricted`) |
-| Image | Operator-built Project 2 distroless image; override `image.repository`, `image.tag`, and preferably `image.digest` (no registry image is published by Project 2 CI) |
+| Image | `ghcr.io/kpdagrt22/mcp-oauth21-security-gateway:0.2.0`, pinned by digest; override `image.repository` for a copy in ECR |
 | Container user | `65532:65532` (non-root) |
 | Ports | `8080` public HTTP, `9090` metrics-only listener |
 | Probes | `GET /healthz` liveness/startup, `GET /readyz` readiness on `8080` |
 | Metrics | `GET /metrics` on `9090`; public `/metrics` remains `404` |
-| Secret keys | `GATEWAY_DATABASE_URL`, `GATEWAY_JWT_PRIVATE_KEY`, `GATEWAY_TRACE_KEK` via ESO `ExternalSecret` `gateway-runtime-secrets` |
+| Secret keys | `GATEWAY_DATABASE_URL`, `GATEWAY_JWT_PRIVATE_KEY`, `GATEWAY_TRACE_KEK`, `GATEWAY_APPROVERS` via ESO `ExternalSecret` `gateway-runtime-secrets` |
 | Policy | ConfigMap mounted read-only at `/app/configs/policy.json` (default copied from Project 2 `configs/policy.example.json`) |
 | Upstream | `GATEWAY_UPSTREAM_MCP_URL=http://mcp-upstream.apps.svc.cluster.local:8080/mcp` with optional hardened in-chart `upstreamStub` enabled by default |
 | Tolerations | `dedicated=workloads:NoSchedule` for Karpenter workload NodePools |

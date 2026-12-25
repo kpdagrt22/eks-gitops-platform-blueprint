@@ -101,7 +101,7 @@ sequenceDiagram
 
 | Area | Implementation |
 | --- | --- |
-| **EKS foundation (PR #1)** | Consumes Project 1 VPC/KMS outputs; EKS `1.36` via `terraform-aws-modules/eks/aws` `21.30.2`; KMS Secret envelope encryption + control-plane log encryption; Pod Identity roles; minimal managed bootstrap node group; missing VPC interface endpoints; private KMS-encrypted RDS PostgreSQL 16 with forced TLS; three gateway Secrets Manager entries |
+| **EKS foundation (PR #1)** | Consumes Project 1 VPC/KMS outputs; EKS `1.36` via `terraform-aws-modules/eks/aws` `21.30.2`; KMS Secret envelope encryption + control-plane log encryption; Pod Identity roles; minimal managed bootstrap node group; missing VPC interface endpoints; private KMS-encrypted RDS PostgreSQL 16 with forced TLS; four gateway Secrets Manager entries |
 | **GitOps platform (PR #2)** | Argo CD `10.20.12` App-of-Apps + least-privilege AppProjects; Cilium `1.20.6` overlay IPAM + kube-proxy replacement; Karpenter `1.15.5` Spot/On-Demand NodePools + EC2NodeClass; LBC `3.8.0`; metrics-server `3.14.0`; ESO `2.15.0` + `ClusterSecretStore`; default-deny NetworkPolicies; pinned kubeconform CRD catalog |
 | **Gateway + observability + ops (PR #3)** | `charts/mcp-oauth21-security-gateway` (restricted-PSA hardened, PDB/HPA/ServiceMonitor/NetworkPolicy/optional ALB Ingress, in-cluster upstream stub, chart-owned ESO `ExternalSecret`); KPS `96.9.1`; Loki `7.7.0` (`3.6.20`, single-binary); Alloy `1.17.0` (`v1.23.0`, API log collection); Grafana dashboard + 5 gateway alerts; Cilium/Hubble/Karpenter ServiceMonitors; `grafana/admin` secret + ESO sync; runbooks 01-03; guarded teardown; ADR-003; CI hardening |
 
@@ -119,7 +119,7 @@ sequenceDiagram
 | kube-prometheus-stack | chart `96.9.1` (`v0.96.0`) | `https://prometheus-community.github.io/helm-charts` |
 | Loki | chart `7.7.0` (explicit `loki.image.tag: "3.6.20"`) | `https://grafana.github.io/helm-charts` |
 | Grafana Alloy | chart `1.17.0` (`v1.23.0`) | `https://grafana.github.io/helm-charts` |
-| Gateway chart | local `mcp-oauth21-security-gateway` `0.1.0` | `charts/mcp-oauth21-security-gateway` |
+| Gateway chart | local `mcp-oauth21-security-gateway` `0.2.0` (gateway `v0.2.0`) | `charts/mcp-oauth21-security-gateway` |
 | Promtail | excluded (chart `6.17.1` deprecated) | replaced by Alloy |
 
 Verified on 2026-12-21: the KPS chart bundles Grafana `15.5.0`,
@@ -166,7 +166,7 @@ installs against a cluster, or `scripts/teardown.sh`.
 - AWS credentials with permissions for the Project 1 + Project 3 stack, an AWS
   CLI profile, and a kubeconfig populated after the EKS cluster exists.
 - Terraform `1.17.3` (or `>= 1.10.0` compatible), Helm `3.22.2`, `kubectl`,
-  Docker (for building the Project 2 gateway image), `bash`, and optionally
+  Docker with Buildx (for copying the gateway image to ECR), `bash`, and optionally
   `tflint`, `checkov`, `yamllint`, `actionlint`, `gitleaks`.
 - Project 1 outputs (`vpc_id`, `private_subnet_ids`, KMS key ARN, endpoint IDs).
 
@@ -182,29 +182,32 @@ terraform -chdir=terraform apply tfplan-foundation
 ```
 
 Terraform creates the EKS cluster, Karpenter/IAM resources, RDS, VPC endpoints,
-and the four KMS-encrypted Secrets Manager entries
+and the five KMS-encrypted Secrets Manager entries
 (`gateway/database-url`, `gateway/jwt-private-key`, `gateway/trace-kek`,
-`grafana/admin`). Update kubeconfig for `eks-gitops-dev` using the AWS CLI
+`gateway/approvers`, `grafana/admin`). Update kubeconfig for `eks-gitops-dev` using the AWS CLI
 `aws eks update-kubeconfig --name eks-gitops-dev --region ap-south-1`.
 
-### 2. Build and push the Project 2 gateway image
+### 2. Copy the images to a registry that the cluster can reach
 
-Project 2 does not publish an image from its own CI. From the Project 2 checkout:
+> **Known gap:** the private subnets have no route to the internet, but Argo CD,
+> Cilium and the other charts use images from public registries, and Argo CD
+> must read this repository on GitHub. This repository does not solve that yet.
+> Before step 3, either mirror those images and the Git repository inside the
+> VPC, or add a NAT gateway to the Project 1 VPC (it costs money).
+
+The chart uses the published gateway image, pinned by digest. Nodes without
+internet access need a copy in ECR. Create the ECR repository first, then:
 
 ```bash
-docker build -t <your-ecr-registry>/mcp-oauth21-security-gateway:1.0.0 .
-docker push <your-ecr-registry>/mcp-oauth21-security-gateway:1.0.0
-aws ecr describe-images --repository-name mcp-oauth21-security-gateway \
-  --image-ids imageTag=1.0.0 --query 'imageDetails[0].imageDigest' --output text
+image=ghcr.io/kpdagrt22/mcp-oauth21-security-gateway
+digest=sha256:86c62deb42aeba749971d50a928d3d18c17d9df8b4d2b6c27a4fcde1ac70d399
+gh attestation verify "oci://${image}@${digest}" -R kpdagrt22/mcp-oauth21-security-gateway
+docker buildx imagetools create \
+  --tag <your-ecr-registry>/mcp-oauth21-security-gateway:0.2.0 "${image}@${digest}"
 ```
 
-Update `charts/mcp-oauth21-security-gateway/values.yaml` in a reviewed PR:
-`image.repository` to the ECR repository URI and `image.digest` to the immutable
-`sha256:...` digest (the tag stays for human readability). The default
-placeholder image is documented in the chart README; until it is replaced, the
-gateway pods remain `ImagePullBackOff`. Ensure an ECR repository exists if ECR is
-used; Project 3 Terraform provides the ECR API/DKR interface endpoints and S3
-gateway endpoint, not the repository itself.
+The copy keeps the digest. In `charts/mcp-oauth21-security-gateway/values.yaml`,
+change only `image.repository`, in a reviewed PR.
 
 ### 3. Bootstrap Argo CD and GitOps
 
@@ -243,6 +246,14 @@ perform the phased CNI migration in
 > `config.upstreamMcpUrl`, and align `networkPolicy.upstream*` values.
 
 ### 4. Access the gateway and observability
+
+A person has to sign in and approve each client of the gateway. Terraform
+creates the approver `platform-admin`; the cluster only gets the bcrypt hash of
+the password:
+
+```bash
+terraform -chdir=terraform output -raw gateway_approver_password
+```
 
 ```bash
 # Gateway health/readiness via port-forward
@@ -357,7 +368,7 @@ CI Checkov runs three scans (Checkov `3.4.15`, action pinned by SHA):
 
 | Scan | Result | Notes |
 | --- | --- | --- |
-| Terraform (`terraform/`) | 102 passed, 0 failed, 6 skipped | Skips are documented lab exceptions: three generated gateway secrets + Grafana admin (`CKV2_AWS_57` rotation) and existing RDS/CloudWatch lab skips |
+| Terraform (`terraform/`) | 102 passed, 0 failed, 6 skipped | Skips are documented lab exceptions: four generated gateway secrets + Grafana admin (`CKV2_AWS_57` rotation) and existing RDS/CloudWatch lab skips |
 | Raw Kubernetes (repository, `skip_path: charts`) | 0 failed | Raw manifests are mostly CRs; workload checks run against the rendered chart |
 | Rendered gateway (`charts/mcp-oauth21-security-gateway` via Helm, `.ci/rendered/gateway`) | 182 passed, 0 failed, 2 skipped | Two narrow inline annotation skips on the gateway Deployment: `CKV_K8S_35` (Project 2 requires secret values as env vars; distroless has no file-loading wrapper; no plaintext Secret in Git) and `CKV_K8S_43` (Project 2 publishes no image digest; operator supplies it, skip disappears when `image.digest` is set) |
 

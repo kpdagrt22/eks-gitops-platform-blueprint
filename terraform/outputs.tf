@@ -104,6 +104,17 @@ output "trace_kek_secret_arn" {
   value       = aws_secretsmanager_secret.trace_kek.arn
 }
 
+output "approvers_secret_arn" {
+  description = "Secrets Manager ARN holding GATEWAY_APPROVERS."
+  value       = aws_secretsmanager_secret.approvers.arn
+}
+
+output "gateway_approver_password" {
+  description = "Password of the gateway approver platform-admin. The cluster only gets its bcrypt hash."
+  value       = random_password.gateway_approver.result
+  sensitive   = true
+}
+
 output "grafana_admin_secret_arn" {
   description = "Secrets Manager ARN holding the Grafana local admin credential JSON consumed by External Secrets Operator."
   value       = aws_secretsmanager_secret.grafana_admin.arn

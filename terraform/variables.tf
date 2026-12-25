@@ -287,6 +287,17 @@ variable "db_apply_immediately" {
   default     = false
 }
 
+variable "gateway_approver_agents" {
+  description = "Agents that the generated gateway approver may approve. Each one must exist in the gateway policy, or the gateway does not start."
+  type        = list(string)
+  default     = ["support-triage"]
+
+  validation {
+    condition     = length(var.gateway_approver_agents) > 0
+    error_message = "gateway_approver_agents must name at least one agent."
+  }
+}
+
 variable "secret_recovery_window_in_days" {
   description = "Secrets Manager recovery window. 0 forces immediate deletion for clean lab teardown; 7-30 for shared or production environments."
   type        = number
