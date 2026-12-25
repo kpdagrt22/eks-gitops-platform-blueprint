@@ -368,9 +368,9 @@ CI Checkov runs three scans (Checkov `3.4.15`, action pinned by SHA):
 
 | Scan | Result | Notes |
 | --- | --- | --- |
-| Terraform (`terraform/`) | 102 passed, 0 failed, 6 skipped | Skips are documented lab exceptions: four generated gateway secrets + Grafana admin (`CKV2_AWS_57` rotation) and existing RDS/CloudWatch lab skips |
+| Terraform (`terraform/`) | 103 passed, 0 failed, 7 skipped | Skips are documented lab exceptions: four generated gateway secrets + Grafana admin (`CKV2_AWS_57` rotation) and existing RDS/CloudWatch lab skips |
 | Raw Kubernetes (repository, `skip_path: charts`) | 0 failed | Raw manifests are mostly CRs; workload checks run against the rendered chart |
-| Rendered gateway (`charts/mcp-oauth21-security-gateway` via Helm, `.ci/rendered/gateway`) | 182 passed, 0 failed, 2 skipped | Two narrow inline annotation skips on the gateway Deployment: `CKV_K8S_35` (Project 2 requires secret values as env vars; distroless has no file-loading wrapper; no plaintext Secret in Git) and `CKV_K8S_43` (Project 2 publishes no image digest; operator supplies it, skip disappears when `image.digest` is set) |
+| Rendered gateway (`charts/mcp-oauth21-security-gateway` via Helm, `.ci/rendered/gateway`) | 183 passed, 0 failed, 1 skipped | One narrow inline annotation skip on the gateway Deployment: `CKV_K8S_35` (Project 2 requires secret values as env vars; distroless has no file-loading wrapper; no plaintext Secret in Git) |
 
 The rendered gateway output directory `.ci/` is ephemeral and git-ignored.
 `make validate-all` runs the local equivalents; `make gateway-checkov` renders

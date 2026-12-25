@@ -57,6 +57,6 @@ to the public HTTPS URL before enabling ingress.
 
 The repository `scripts/validate-k8s.sh` runs `helm lint`, `helm template`, and
 strict kubeconform; CI also runs Checkov against the rendered gateway manifests.
-Two narrow inline Checkov skips are documented in the Deployment template:
+The Deployment template has two narrow inline Checkov skips:
 `CKV_K8S_35` (Project 2 requires secret env vars; distroless has no file-loading
 wrapper) and `CKV_K8S_43` (only if you empty `image.digest`).
