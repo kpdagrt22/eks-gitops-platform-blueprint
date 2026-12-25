@@ -91,11 +91,11 @@ Cilium does not apply address ranges to cluster nodes by default. `policyCIDRMat
 - `scripts/validate-k8s.sh` checks Helm `3.22.2`, pulls the six pinned charts into temp storage, runs `helm lint` and `helm template --include-crds --skip-tests`, and validates raw repo manifests + rendered charts with kubeconform `v0.8.0` (`-strict -summary -kubernetes-version 1.36.0`) using pinned Datree CRDs-catalog commit `6e41066928e40c53fca051e347546547ec96bb43` for CRs (`CiliumNetworkPolicy v2`, `EC2NodeClass/NodePool v1`, `Application/AppProject v1alpha1`, `ClusterSecretStore/ExternalSecret v1`).
 - `-skip CustomResourceDefinition` skips only CRD definition envelopes emitted by upstream charts (no default schema); all custom resource instances are strictly validated against catalog schemas. No `-ignore-missing-schemas`.
 - Checkov Kubernetes scans repository-owned raw manifests (not upstream chart internals); upstream charts are covered by Helm lint/template + kubeconform. Zero Checkov skips are expected for PR #2 raw manifests; any unavoidable false positive must be a narrow inline skip with rationale documented in the PR report.
-- CI also runs `bash -n scripts/validate-k8s.sh` and `bash -n clusters/dev/bootstrap/bootstrap.sh`, yamllint, actionlint, Terraform fmt/validate/TFLint/Checkov, and Gitleaks. No `terraform apply` or cluster access runs in CI.
+- CI also runs `bash -n scripts/validate-k8s.sh` and `bash -n clusters/dev/bootstrap/bootstrap.sh`, yamllint, actionlint, Terraform fmt/validate/TFLint/Checkov, and Gitleaks. No `terraform apply` runs in CI. The `local-platform` job runs the platform in a kind cluster.
 
 ## Consequences
 
-- **Bootstrap order matters:** Terraform apply/add-on migration and Argo CD bootstrap are manual operator actions. CI remains static and green without AWS credentials.
+- **Bootstrap order matters:** Terraform apply/add-on migration and Argo CD bootstrap are manual operator actions. CI needs no AWS credentials.
 - **Bootstrap capacity:** lab uses one bootstrap system node and one replica of Karpenter/LBC/metrics-server to avoid Pending replicas; production should scale the system node group to at least two nodes across two AZs and then raise replicas/PDBs.
 - **Cost controls:** Spot preferred by weight 80 with CPU/memory NodePool limits; On-Demand capped at 4 CPU/16Gi; consolidation enabled. Karpenter nodes use Project 1 CMK and stay private.
 - **Follow-ups in PR #3:** gateway Helm chart and tolerations, upstream MCP target and NetworkPolicy hostname updates, ServiceMonitors/dashboard/Loki, observability Application wave 0, and full CKA operational runbooks.
