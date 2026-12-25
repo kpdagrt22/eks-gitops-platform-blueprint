@@ -139,6 +139,9 @@ for spec in "${CHARTS[@]}"; do
   run_kubeconform "${KC_ARGS[@]}" "${RENDERED_DIR}/${label}.yaml"
 done
 
+echo "==> Argo CD projects permit what the Applications install"
+python3 "${REPO_ROOT}/scripts/check-projects.py" "${RENDERED_DIR}"
+
 RAW_MANIFESTS=()
 RAW_ROOTS=(
   "${REPO_ROOT}/clusters/dev/applications"

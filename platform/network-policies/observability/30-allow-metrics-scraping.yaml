@@ -35,15 +35,16 @@ spec:
           port: 8080
         - protocol: TCP
           port: 9153
-        - protocol: TCP
-          port: 9962
-        - protocol: TCP
-          port: 9963
-        - protocol: TCP
-          port: 9965
+    # The kubelets, and Cilium, which uses the network of the nodes.
     - to:
         - ipBlock:
             cidr: 10.20.0.0/16
       ports:
         - protocol: TCP
           port: 10250
+        - protocol: TCP
+          port: 9962
+        - protocol: TCP
+          port: 9963
+        - protocol: TCP
+          port: 9965

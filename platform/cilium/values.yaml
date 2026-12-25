@@ -21,6 +21,11 @@ routingMode: tunnel
 tunnelProtocol: vxlan
 autoDirectNodeRoutes: false
 
+# Let the address ranges in network policies match nodes too. metrics-server and
+# Prometheus read the kubelets that way.
+policyCIDRMatchMode:
+  - nodes
+
 # Cilium becomes the exclusive CNI (ADR-002 phased migration retires VPC CNI).
 cni:
   install: true

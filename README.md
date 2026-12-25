@@ -150,6 +150,7 @@ platform/
 apps/                                  Documentation pointers (gateway workload lives in the chart)
 terraform/                             EKS, Karpenter, IAM/Pod Identity, RDS, Secrets Manager, VPC endpoints
 scripts/validate-k8s.sh                Local/CI chart + raw manifest strict validation
+scripts/check-projects.py              Checks the AppProjects against what the charts install
 scripts/teardown.sh                    Guarded one-command lab teardown
 docs/adr/ADR-001..003                  Architecture decision records
 docs/runbooks/01..03                   CKA operational runbooks
@@ -194,6 +195,14 @@ and the five KMS-encrypted Secrets Manager entries
 > must read this repository on GitHub. This repository does not solve that yet.
 > Before step 3, either mirror those images and the Git repository inside the
 > VPC, or add a NAT gateway to the Project 1 VPC (it costs money).
+>
+> **Second known gap:** pods get addresses from the overlay network of Cilium,
+> which the Kubernetes API of EKS
+> [cannot reach](https://docs.cilium.io/en/stable/installation/k8s-install-helm/).
+> It cannot call metrics-server or the webhooks of the load balancer controller,
+> External Secrets and the Prometheus Operator, and an ALB cannot send traffic to
+> the pods. They need `hostNetwork` or addresses from the VPC (the ENI mode of
+> Cilium). This repository does not solve that yet.
 
 The chart uses the published gateway image, pinned by digest. Nodes without
 internet access need a copy in ECR. Create the ECR repository first, then:
@@ -266,7 +275,7 @@ kubectl -n apps port-forward svc/mcp-oauth21-security-gateway 9090:9090
 curl -fsS http://127.0.0.1:9090/metrics | grep '^gateway_'
 
 # Argo CD UI
-kubectl -n argocd port-forward svc/argo-cd-argocd-server 8080:443
+kubectl -n argocd port-forward svc/argocd-server 8080:443
 
 # Grafana -> http://127.0.0.1:3000 (read admin credential from ESO-synced Secret; never print/commit values)
 kubectl -n observability port-forward svc/kube-prometheus-stack-grafana 3000:80
@@ -363,6 +372,10 @@ and raw repository manifest (including `ServiceMonitor`, `PrometheusRule`,
 `ExternalSecret`, `Application`, `AppProject`, Cilium/Karpenter CRDs); CRD
 envelopes are skipped with `-skip CustomResourceDefinition` because they have no
 default schema.
+
+It also runs `scripts/check-projects.py` (needs PyYAML), which fails if an
+AppProject forbids something that an Application installs. Argo CD would refuse
+that whole Application, and report it only in the cluster.
 
 CI Checkov runs three scans (Checkov `3.4.15`, action pinned by SHA):
 

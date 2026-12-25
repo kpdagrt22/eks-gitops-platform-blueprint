@@ -41,11 +41,16 @@ from this Git repository using multi-source `ref: values`. Monitoring custom
 resources and the gateway ServiceMonitor only render after wave `0` has
 installed the `monitoring.coreos.com` CRDs.
 
+In a new cluster, a wave starts when all Applications of the wave before it are
+synced and healthy. The health check in `bootstrap/argocd-values.yaml` makes the
+root Application wait. If it waits too long, `kubectl -n argocd get applications`
+shows for which Application.
+
 ### AppProjects and least privilege
 
 - `root` — manages only `Application` objects in `argocd`.
-- `platform` — platform charts in `kube-system`, `platform`, and
-  `external-secrets` with explicit cluster-resource kinds.
+- `platform` — platform charts in `kube-system`, `platform`, `external-secrets`,
+  and `cilium-secrets` with explicit cluster-resource kinds.
 - `apps` — Git-only source, namespace `apps` only, no cluster-scoped resources,
   **no `Secret` kind**; allows the gateway chart's Deployments, Services,
   ConfigMaps, ServiceAccounts, HPAs, PDBs, Ingress, NetworkPolicies,
@@ -79,7 +84,7 @@ installed the `monitoring.coreos.com` CRDs.
 
 ```bash
 # Argo CD UI (ClusterIP only)
-kubectl -n argocd port-forward svc/argo-cd-argocd-server 8080:443
+kubectl -n argocd port-forward svc/argocd-server 8080:443
 
 # Gateway health (port-forward from workstation)
 kubectl -n apps port-forward svc/mcp-oauth21-security-gateway 8080:8080

@@ -103,7 +103,7 @@ kubectl -n observability port-forward svc/loki 3100:3100
   RuntimeDefault seccomp and read-only root filesystems.
 - Policies in `platform/network-policies/observability/`: default-deny, DNS,
   Cilium kube-apiserver egress, Prometheus scrape egress (apps `9090`, platform
-  `9090`/`10250`, kube-system `8080`/`9153`/`9962`/`9963`/`9965`, VPC `10250`),
+  `9090`/`10250`, kube-system `8080`/`9153`, VPC `10250`/`9962`/`9963`/`9965`),
   intra-namespace traffic, Prometheus Operator webhook ingress from the VPC CIDR
   (`10250`), and UI/operator ingress on `3000`/`9090`. External ingress remains
   denied.

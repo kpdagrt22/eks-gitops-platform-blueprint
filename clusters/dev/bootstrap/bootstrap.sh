@@ -55,5 +55,5 @@ echo "==> Applying root App-of-Apps"
 kubectl apply -f "${BOOTSTRAP_DIR}/root-application.yaml"
 
 echo "Argo CD bootstrap complete. Argo CD server is ClusterIP-only."
-echo "Port-forward with: kubectl -n ${ARGO_NAMESPACE} port-forward svc/argo-cd-argocd-server 8080:443"
+echo "Port-forward with: kubectl -n ${ARGO_NAMESPACE} port-forward svc/argocd-server 8080:443"
 echo "Do not print or commit the initial admin password or API tokens."

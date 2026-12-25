@@ -55,7 +55,7 @@ Projects 1 and 2 established a security-first, static-validation-only workflow: 
 - Argo CD chart `10.20.12` (`v3.6.6`) is bootstrapped by Helm and stays ClusterIP-only in namespace `argocd`.
 - Root Application `platform-root` (AppProject `root`) only manages `Application` resources in `argocd` from this Git repository.
 - Child Application sync waves: `-40` namespaces; `-30` Cilium; `-20` AWS Load Balancer Controller + metrics-server; `-10` Karpenter controller + External Secrets Operator; `-5` Karpenter NodePools + ESO config + network policies; `0` apps (and observability in PR #3). All automated with prune/selfHeal and `ServerSideApply=true`.
-- AppProjects: `root` (Application only), `platform` (only allowlisted chart/Git sources and namespaces `kube-system`, `external-secrets`, `platform` plus explicit cluster-resource kinds), `apps` (Git only, namespace `apps`, no cluster-scoped resources, no Secret kind), `observability` (Git, Prometheus community, Grafana; namespace `observability`, prepared for PR #3).
+- AppProjects: `root` (Application only), `platform` (only allowlisted chart/Git sources and namespaces `kube-system`, `external-secrets`, `platform`, `cilium-secrets` plus explicit cluster-resource kinds), `apps` (Git only, namespace `apps`, no cluster-scoped resources, no Secret kind), `observability` (Git, Prometheus community, Grafana; namespace `observability`, prepared for PR #3).
 - `argocd-rbac-cm` roles: `readonly` (default), `platform-admin` (breakglass operations), `ci-sync` (application get/sync and read-only metadata). CI uses a local API-key account whose token is stored only in the CI secret store; no credential in Git. Group/account bindings use logical groups (`platform-admins`, `ci-sync`), no personal emails.
 
 **Why:** Explicit AppProject boundaries reduce blast radius of a compromised Application, prevent arbitrary cluster-scoped resource or Secret creation from Git, and make sync ordering reproducible. `ServerSideApply=true` avoids annotation-size errors for large CRDs.
@@ -80,7 +80,9 @@ For `platform`, `apps`, and `observability`:
 - CiliumNetworkPolicy `toEntities: [kube-apiserver]` TCP 443.
 - Gateway pods in `apps` (label `app.kubernetes.io/name: mcp-oauth21-security-gateway`): ingress from VPC CIDR `10.20.0.0/16` on 8080 for ALB; ingress from `observability` on internal metrics 9090; egress to Project 1 private subnet CIDRs `10.20.2.0/24` and `10.20.3.0/24` on PostgreSQL 5432; CiliumNetworkPolicy upstream MCP egress via `toFQDNs: mcp-upstream.example.invalid` TCP 443 with matching DNS rule (placeholder per approval; replaced with in-cluster upstream hostname in PR #3).
 - Platform metrics: ingress from VPC CIDR/observability on 10250/9090 and egress to VPC CIDR 10250 for metrics-server/kubelets.
-- Observability metrics scraping: egress to `apps` 9090, `platform` 10250/9090, `kube-system` Cilium/Hubble metrics 9962/9965, and VPC CIDR 10250; optional Grafana UI ingress from VPC CIDR 3000.
+- Observability metrics scraping: egress to `apps` 9090, `platform` 10250/9090, `kube-system` 8080/9153, and VPC CIDR 10250 (kubelets) and 9962/9963/9965 (Cilium and Hubble, which use the network of the nodes); optional Grafana UI ingress from VPC CIDR 3000.
+
+Cilium does not apply address ranges to cluster nodes by default. `policyCIDRMatchMode: [nodes]` changes that; without it, the rules for the VPC CIDR block metrics-server and Prometheus from the kubelets.
 
 **Upstream MCP caveat:** Project 1 private subnets have no NAT route. An FQDN allow policy is necessary but not sufficient for an external internet upstream: the approved PR #2 placeholder is for an in-cluster upstream MCP Service/DNS target added in PR #3, or requires an operator-approved network path. In-cluster target must be updated in `platform/network-policies/apps/50-allow-gateway-upstream-mcp.yaml` before PR #3 deployment.
 
