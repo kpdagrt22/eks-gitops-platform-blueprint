@@ -12,6 +12,11 @@ resource "random_password" "db" {
   special = false
 }
 
+resource "random_password" "gateway_approver" {
+  length  = 32
+  special = false
+}
+
 resource "random_password" "grafana_admin" {
   length  = 32
   special = false
@@ -66,6 +71,25 @@ resource "aws_secretsmanager_secret" "trace_kek" {
 resource "aws_secretsmanager_secret_version" "trace_kek" {
   secret_id     = aws_secretsmanager_secret.trace_kek.id
   secret_string = random_id.trace_kek.b64_url
+}
+
+resource "aws_secretsmanager_secret" "approvers" {
+  #checkov:skip=CKV2_AWS_57:The approver password is generated per stack and only its bcrypt hash is stored here; rotate it with terraform apply -replace=random_password.gateway_approver and a gateway restart.
+  name                    = "${local.name}/gateway/approvers"
+  description             = "JSON list of the people who may approve agents in the gateway, with bcrypt password hashes."
+  kms_key_id              = var.kms_key_arn
+  recovery_window_in_days = var.secret_recovery_window_in_days
+
+  tags = merge(local.tags, { Name = "${local.name}-gateway-approvers" })
+}
+
+resource "aws_secretsmanager_secret_version" "approvers" {
+  secret_id = aws_secretsmanager_secret.approvers.id
+  secret_string = jsonencode([{
+    username      = "platform-admin"
+    password_hash = random_password.gateway_approver.bcrypt_hash
+    agents        = var.gateway_approver_agents
+  }])
 }
 
 resource "aws_secretsmanager_secret" "grafana_admin" {

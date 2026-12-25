@@ -6,10 +6,11 @@ fullnameOverride: ""
 replicaCount: 2
 
 image:
-  # Operator-supplied Project 2 image. Prefer setting digest to an immutable ECR digest.
-  repository: mcp-oauth21-security-gateway
-  tag: "1.0.0"
-  digest: ""
+  # The published Project 2 release. The digest decides what runs; the tag is only
+  # for readers. A copy in ECR keeps the digest, so change only the repository.
+  repository: ghcr.io/kpdagrt22/mcp-oauth21-security-gateway
+  tag: "0.2.0"
+  digest: "sha256:86c62deb42aeba749971d50a928d3d18c17d9df8b4d2b6c27a4fcde1ac70d399"
   pullPolicy: Always
 
 imagePullSecrets: []
@@ -97,6 +98,8 @@ config:
   audience: "https://gateway.example.invalid/mcp"
   # In-cluster URL accepted by Project 2's validator; no NAT Gateway required.
   upstreamMcpUrl: "http://mcp-upstream.apps.svc.cluster.local:8080/mcp"
+  # Must stay below 15s, the gateway's default write timeout. Otherwise the
+  # gateway does not start.
   upstreamTimeout: "10s"
   traceKeyId: "eks-gitops-dev"
   otelServiceName: "mcp-oauth21-security-gateway"
@@ -116,6 +119,9 @@ externalSecret:
     databaseUrl: eks-gitops-dev/gateway/database-url
     jwtPrivateKey: eks-gitops-dev/gateway/jwt-private-key
     traceKek: eks-gitops-dev/gateway/trace-kek
+    # JSON list of the people who may approve agents. The gateway does not start
+    # without it, or if it names an agent that is not in the policy.
+    approvers: eks-gitops-dev/gateway/approvers
 
 service:
   type: ClusterIP

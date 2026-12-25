@@ -85,11 +85,10 @@ kubectl -n apps describe pod -l app.kubernetes.io/name=mcp-oauth21-security-gate
 kubectl get events -n apps --field-selector reason=Failed
 ```
 
-- **Gateway image:** Project 2 does not publish an image from its own CI. The
-  default chart values (`mcp-oauth21-security-gateway:1.0.0`) are a placeholder
-  until an operator builds and pushes the distroless image to ECR (or another
-  registry reachable through Project 1 endpoints) and sets `image.repository`,
-  a non-`latest` tag, and preferably `image.digest` in Git.
+- **Gateway image:** the chart uses the published image from GHCR, pinned by
+  digest. The nodes cannot reach GHCR without a NAT gateway. Copy the image to
+  ECR (or another registry reachable through Project 1 endpoints) and set
+  `image.repository` in Git; the digest stays the same.
 - **ECR private endpoints:** Project 1/Terraform provide interface endpoints for
   `ecr.api` and `ecr.dkr` plus S3 gateway endpoint for image layers; there is no
   NAT Gateway. Verify endpoints exist and are `available`:

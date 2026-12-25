@@ -13,7 +13,7 @@ and reconciled by the Argo CD Application
 | Concern | Location |
 | --- | --- |
 | Gateway Deployment, Service, ServiceAccount, ConfigMap policy, PDB, HPA, ServiceMonitor, NetworkPolicy, optional ALB Ingress, optional upstream stub | `charts/mcp-oauth21-security-gateway/` |
-| Gateway `ExternalSecret` (`gateway-runtime-secrets`) mapping the three Secrets Manager keys | `charts/mcp-oauth21-security-gateway/templates/externalsecret.yaml` (replaces the PR #2 standalone manifest) |
+| Gateway `ExternalSecret` (`gateway-runtime-secrets`) mapping the four Secrets Manager keys | `charts/mcp-oauth21-security-gateway/templates/externalsecret.yaml` (replaces the PR #2 standalone manifest) |
 | Namespace `apps` (Pod Security `restricted`) | `platform/namespaces/namespaces.yaml` |
 | Baseline default-deny, DNS, and kube-apiserver NetworkPolicies for `apps` | `platform/network-policies/apps/` |
 | Gateway-specific ingress/egress NetworkPolicies (ALB 8080, Prometheus 9090, DNS, RDS 5432, upstream stub) | Rendered by the gateway chart so they version with the workload |
@@ -30,6 +30,7 @@ Operator from `ClusterSecretStore/aws-secretsmanager` and contains:
 - `GATEWAY_DATABASE_URL` ← `eks-gitops-dev/gateway/database-url`
 - `GATEWAY_JWT_PRIVATE_KEY` ← `eks-gitops-dev/gateway/jwt-private-key`
 - `GATEWAY_TRACE_KEK` ← `eks-gitops-dev/gateway/trace-kek`
+- `GATEWAY_APPROVERS` ← `eks-gitops-dev/gateway/approvers` (password hashes only)
 
 The gateway consumes these as environment variables via `envFrom.secretRef`
 (Project 2's distroless binary reads them from the environment). Never commit
@@ -38,9 +39,8 @@ directory.
 
 ## Workload contract
 
-- Distroless image supplied by the operator (Project 2 repo does not push an
-  image in its CI); set `image.repository` and an immutable `image.digest` in
-  values.
+- Published distroless image of the Project 2 release `v0.2.0`, pinned by digest.
+  Set `image.repository` to your copy if the nodes cannot reach GHCR.
 - User/group `65532:65532`, non-root, read-only root filesystem, dropped
   capabilities, RuntimeDefault seccomp, no privilege escalation (satisfies
   `restricted` PSA).

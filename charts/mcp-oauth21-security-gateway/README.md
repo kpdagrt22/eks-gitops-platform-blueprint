@@ -8,7 +8,8 @@ namespace from a hardened distroless image, with:
   topology spread, soft pod anti-affinity, and Karpenter workload toleration.
 - ConfigMap policy mounted read-only at `/app/configs` with checksum rollout annotation.
 - External Secrets Operator `ExternalSecret` for `GATEWAY_DATABASE_URL`,
-  `GATEWAY_JWT_PRIVATE_KEY`, and `GATEWAY_TRACE_KEK`; no plaintext `Secret` manifest.
+  `GATEWAY_JWT_PRIVATE_KEY`, `GATEWAY_TRACE_KEK`, and `GATEWAY_APPROVERS`; no
+  plaintext `Secret` manifest.
 - Service ports `8080` and `9090`, ServiceMonitor scraping `:9090/metrics`,
   PDB, HPA, NetworkPolicy default-deny + explicit allows, and optional ALB Ingress.
 - Optional hardened in-cluster JSON-RPC upstream stub (enabled by default for the
@@ -16,15 +17,24 @@ namespace from a hardened distroless image, with:
 
 ## Image
 
-Build/push the Project 2 image and set an immutable digest:
+The default is the published image of the Project 2 release `v0.2.0`, pinned by
+digest. If the nodes cannot reach GHCR, copy it and change the repository. The
+digest stays the same:
 
 ```bash
-docker build -t <registry>/mcp-oauth21-security-gateway:1.0.0 /path/to/mcp-oauth21-security-gateway
-docker push <registry>/mcp-oauth21-security-gateway:1.0.0
+docker buildx imagetools create --tag <registry>/mcp-oauth21-security-gateway:0.2.0 \
+  ghcr.io/kpdagrt22/mcp-oauth21-security-gateway@sha256:86c62deb42aeba749971d50a928d3d18c17d9df8b4d2b6c27a4fcde1ac70d399
 helm upgrade --install mcp-oauth21-security-gateway charts/mcp-oauth21-security-gateway \
-  --namespace apps --set image.repository=<registry>/mcp-oauth21-security-gateway \
-  --set image.tag=1.0.0 --set image.digest=sha256:<digest>
+  --namespace apps --set image.repository=<registry>/mcp-oauth21-security-gateway
 ```
+
+## Approvers
+
+A person has to sign in and approve each client before it gets a token. The
+gateway reads the list from `GATEWAY_APPROVERS` and does not start in production
+without it. The Terraform in this repository creates one approver; for others,
+see the [gateway reference](https://github.com/kpdagrt22/mcp-oauth21-security-gateway/blob/main/docs/reference.md#approvers).
+Every agent in the list must exist in the policy.
 
 ## Upstream MCP
 
@@ -47,7 +57,6 @@ to the public HTTPS URL before enabling ingress.
 
 The repository `scripts/validate-k8s.sh` runs `helm lint`, `helm template`, and
 strict kubeconform; CI also runs Checkov against the rendered gateway manifests.
-Two narrow inline Checkov skips are documented in the Deployment template:
+The Deployment template has two narrow inline Checkov skips:
 `CKV_K8S_35` (Project 2 requires secret env vars; distroless has no file-loading
-wrapper) and `CKV_K8S_43` (the operator supplies the Project 2 image; no registry
-digest is published in this repo).
+wrapper) and `CKV_K8S_43` (only if you empty `image.digest`).

@@ -32,7 +32,7 @@ production hardening path.
 
 ### 1. Secrets stay in AWS Secrets Manager and flow through ESO
 
-Terraform defines four KMS-encrypted Secrets Manager entries under
+Terraform defines five KMS-encrypted Secrets Manager entries under
 `${name_prefix}-${environment}` (`eks-gitops-dev` in the lab):
 
 | Secret | Consumer | Keys |
@@ -40,6 +40,7 @@ Terraform defines four KMS-encrypted Secrets Manager entries under
 | `<name>/gateway/database-url` | Gateway chart `ExternalSecret` | `GATEWAY_DATABASE_URL` |
 | `<name>/gateway/jwt-private-key` | Gateway chart `ExternalSecret` | `GATEWAY_JWT_PRIVATE_KEY` |
 | `<name>/gateway/trace-kek` | Gateway chart `ExternalSecret` | `GATEWAY_TRACE_KEK` |
+| `<name>/gateway/approvers` | Gateway chart `ExternalSecret` | `GATEWAY_APPROVERS` (bcrypt hashes only) |
 | `<name>/grafana/admin` | `platform/observability/secrets` `ExternalSecret` | JSON `admin-user`, `admin-password` |
 
 - ESO runs as `external-secrets/external-secrets` with an EKS Pod Identity
@@ -68,7 +69,7 @@ Terraform defines four KMS-encrypted Secrets Manager entries under
 
 ### 2. Gateway chart hardening and in-cluster upstream stub
 
-`charts/mcp-oauth21-security-gateway` (chart `0.1.0`, app `1.0.0`) packages the
+`charts/mcp-oauth21-security-gateway` (chart `0.2.0`, app `0.2.0`) packages the
 Project 2 image contract:
 
 - **Pod/container security:** `runAsNonRoot`, user/group `65532:65532`,
@@ -107,12 +108,10 @@ Project 2 image contract:
   `config.upstreamMcpUrl` at an in-cluster MCP Service, and align
   `networkPolicy.upstreamNamespace`, `upstreamPodLabels`, and `upstreamPort`.
   No external FQDN/NAT policy is required.
-- **Image supply chain:** Project 2's CI does not publish an image. The chart
-  default `image.repository: mcp-oauth21-security-gateway`, `tag: 1.0.0` is an
-  operator-overridable placeholder; operators should build/push the distroless
-  Project 2 image to ECR and set `image.repository` plus an immutable
-  `image.digest`. The rendered Deployment carries two narrow inline Checkov
-  skips (see "Validation" below).
+- **Image supply chain:** the chart uses the published image of the Project 2
+  release `v0.2.0`, pinned by digest. Nodes without internet access need a copy
+  in ECR; the digest stays the same. The rendered Deployment carries one narrow
+  inline Checkov skip (see "Validation" below).
 - **AppProject:** `apps` allows Git source only, namespace `apps` only, no
   cluster-scoped resources, no `Secret` kind; chart kinds (ConfigMap, Service,
   ServiceAccount, Deployment, HPA, PDB, Ingress, NetworkPolicy, ExternalSecret,
@@ -239,14 +238,13 @@ Versions verified on 2026-12-21 and pinned in Application manifests and
   `monitoring.coreos.com/servicemonitor_v1` and `prometheusrule_v1` schemas
   exist there). CI runs Checkov Terraform, raw Kubernetes (skipping `charts`),
   and rendered gateway chart scans. The rendered gateway scan has **0 failed
-  checks** with exactly two narrow inline annotation skips on the gateway
+  checks** with exactly one narrow inline annotation skip on the gateway
   Deployment:
-  - `CKV_K8S_35` — Project 2's runtime contract consumes the three ESO-managed
+  - `CKV_K8S_35` — Project 2's runtime contract consumes the ESO-managed
     secret values as environment variables; the distroless image has no wrapper
     to read mounted files, and no plaintext Secret is stored in Git.
-  - `CKV_K8S_43` — no published gateway registry digest exists; the operator
-    supplies the image and should set `image.digest` (the skip is suppressed
-    automatically when a digest is rendered).
+
+  A second skip, `CKV_K8S_43`, appears only if you empty `image.digest`.
 
 ## Consequences
 
@@ -273,9 +271,8 @@ Versions verified on 2026-12-21 and pinned in Application manifests and
   `null` receiver.
 - Loki uses emptyDir with 7-day retention; pod restart loses buffered/lab logs.
   Durable log storage/HA is a production follow-up.
-- The default gateway image is a placeholder until an operator pushes the
-  Project 2 image to ECR and updates values (prefer digest). The two narrow
-  Checkov skips document this gap; they must be re-evaluated after publication.
+- The images come from public registries, which the nodes cannot reach without a
+  NAT gateway or a mirror. This repository does not solve that yet.
 - Upstream stub is a lab JSON-RPC responder, not a production MCP server. Replace
   it via values and align the chart NetworkPolicy.
 - API-based Alloy collection increases kube-apiserver/kubelet log-stream load

@@ -86,7 +86,7 @@ CHARTS=(
   "karpenter|karpenter|karpenter|oci://public.ecr.aws/karpenter/karpenter|1.15.5|kube-system|platform/karpenter/values.yaml"
   "external-secrets|external-secrets|external-secrets|https://charts.external-secrets.io|2.15.0|external-secrets|platform/external-secrets/values.yaml"
   "argocd|argocd|argo-cd|https://argoproj.github.io/argo-helm|10.20.12|argocd|clusters/dev/bootstrap/argocd-values.yaml"
-  "mcp-oauth21-security-gateway|mcp-oauth21-security-gateway|charts/mcp-oauth21-security-gateway|local|0.1.0|apps|charts/mcp-oauth21-security-gateway/values.yaml"
+  "mcp-oauth21-security-gateway|mcp-oauth21-security-gateway|charts/mcp-oauth21-security-gateway|local|0.2.0|apps|charts/mcp-oauth21-security-gateway/values.yaml"
   "kube-prometheus-stack|kube-prometheus-stack|kube-prometheus-stack|https://prometheus-community.github.io/helm-charts|96.9.1|observability|platform/observability/kube-prometheus-stack/values.yaml"
   "loki|loki|loki|https://grafana.github.io/helm-charts|7.7.0|observability|platform/observability/loki/values.yaml"
   "alloy|alloy|alloy|https://grafana.github.io/helm-charts|1.17.0|observability|platform/observability/alloy/values.yaml"
