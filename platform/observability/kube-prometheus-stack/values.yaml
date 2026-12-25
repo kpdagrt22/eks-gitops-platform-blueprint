@@ -22,6 +22,16 @@ kubeScheduler:
   enabled: false
 kubeProxy:
   enabled: false
+# Use the Service that CoreDNS already has. The chart would create a second one in
+# kube-system, where the observability project may not write.
+coreDns:
+  service:
+    enabled: false
+  serviceMonitor:
+    port: metrics
+    selector:
+      matchLabels:
+        k8s-app: kube-dns
 
 kubeStateMetrics:
   enabled: true
