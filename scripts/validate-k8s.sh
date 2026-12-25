@@ -157,7 +157,11 @@ RAW_ROOTS=(
 while IFS= read -r manifest; do
   RAW_MANIFESTS+=("${manifest}")
 done < <(find "${RAW_ROOTS[@]}" -type f \( -name '*.yaml' -o -name '*.yml' \) | sort)
-RAW_MANIFESTS+=("${REPO_ROOT}/clusters/dev/bootstrap/root-application.yaml")
+RAW_MANIFESTS+=(
+  "${REPO_ROOT}/clusters/dev/bootstrap/root-application.yaml"
+  "${REPO_ROOT}/clusters/local/network-policies.yaml"
+  "${REPO_ROOT}/clusters/local/network-policies/allow-apiserver.yaml"
+)
 
 echo "==> kubeconform: raw repository manifests (${#RAW_MANIFESTS[@]} files)"
 run_kubeconform "${KC_ARGS[@]}" "${RAW_MANIFESTS[@]}"

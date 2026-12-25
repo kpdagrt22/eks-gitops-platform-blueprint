@@ -44,3 +44,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Local platform (make local-up)
+/.local/

@@ -21,8 +21,9 @@ first two as real dependencies:
 > the stack: gateway chart + Argo CD Application, kube-prometheus-stack, Loki,
 > Alloy, gateway alerts/dashboard, CKA runbooks, guarded teardown, ADR-003, and
 > CI validation (10 Helm charts + strict CRDs + Checkov on the rendered gateway).
-> CI is static validation only; **no `terraform apply` or live AWS mutation runs
-> in GitHub Actions**.
+> CI also starts the platform in a [local cluster](#try-it-without-aws) and calls
+> tools through the gateway. **No `terraform apply` or live AWS mutation runs in
+> GitHub Actions**, so the AWS parts are only checked statically.
 
 ## Architecture
 
@@ -137,6 +138,8 @@ clusters/dev/
   bootstrap/                           Argo CD bootstrap script, values, root Application
   projects/                            root, platform, apps, observability AppProjects
   applications/                        App-of-Apps Applications in sync-wave order
+clusters/local/                        The Applications that also run without AWS
+local/                                 Scripts that start, check and remove the local cluster
 platform/
   cilium/ karpenter/ aws-load-balancer-controller/ metrics-server/ external-secrets/
   namespaces/                          Namespace + Pod Security labels
@@ -154,13 +157,35 @@ scripts/check-projects.py              Checks the AppProjects against what the c
 scripts/teardown.sh                    Guarded one-command lab teardown
 docs/adr/ADR-001..003                  Architecture decision records
 docs/runbooks/01..03                   CKA operational runbooks
-.github/workflows/ci.yml               Static CI (no AWS apply)
+.github/workflows/ci.yml               Static checks and the local cluster (no AWS apply)
 ```
+
+## Try It Without AWS
+
+This starts the platform on your machine. It needs Docker, [kind](https://kind.sigs.k8s.io/),
+kubectl, Helm, Python 3 and curl, and is tested on Linux:
+
+```bash
+make local-up
+make local-down # removes everything again
+```
+
+Argo CD installs Cilium, metrics-server, the network policies, External Secrets
+and the gateway from the same files as on EKS. A PostgreSQL container stands in
+for RDS, and values generated for this run stand in for Secrets Manager. At the
+end, [`local/check.py`](local/check.py) signs in to the gateway, makes one tool
+call that the policy allows and two that it refuses, and tries to reach the
+database and the internet from another pod. CI does the same on every pull
+request.
+
+It does not cover Terraform, the load balancer controller, Karpenter and the
+monitoring stack. Argo CD reads from GitHub, so push your changes to this
+repository before you test them.
 
 ## Quickstart (Operator Workstation)
 
-Everything below is an operator procedure. CI never runs Terraform apply, Helm
-installs against a cluster, or `scripts/teardown.sh`.
+Everything below is an operator procedure for AWS. CI never runs Terraform apply
+or `scripts/teardown.sh`.
 
 ### Prerequisites
 
@@ -339,8 +364,9 @@ The chart enables the ALB Ingress with `target-type: ip`, health check
   whitelist and no `Secret` kind.
 - **CI hygiene:** Gitleaks, Terraform fmt/validate/TFLint/Checkov, raw
   Kubernetes Checkov, rendered gateway Checkov, YAML lint, shell syntax checks,
-  Helm lint/template + strict kubeconform, actionlint; all Actions are pinned to
-  commit SHAs and no AWS credentials are used.
+  Helm lint/template + strict kubeconform, actionlint, and the platform in a
+  local cluster; all Actions are pinned to commit SHAs and no AWS credentials are
+  used.
 - Report vulnerabilities privately per [SECURITY.md](SECURITY.md).
 
 ## Static Validation and CI
@@ -357,8 +383,10 @@ checkov -d . --framework kubernetes --compact --quiet --skip-path charts
 bash -n scripts/validate-k8s.sh
 bash -n clusters/dev/bootstrap/bootstrap.sh
 bash -n scripts/teardown.sh
+bash -n local/up.sh
+bash -n local/down.sh
 bash scripts/validate-k8s.sh
-yamllint -c .yamllint.yml .github clusters platform apps charts
+yamllint -c .yamllint.yml .github clusters local platform apps charts
 actionlint -color
 gitleaks detect --source . --verbose
 ```
@@ -412,7 +440,7 @@ the gateway chart to `.ci/rendered/gateway` and scans it with Checkov.
 | Variables, outputs, locals, and tfvars files | `terraform/variables.tf`, `terraform/locals.tf`, `terraform/outputs.tf`, `terraform/terraform.tfvars.example`; real `terraform.tfvars` and state are git-ignored |
 | State management and remote state awareness | State contains generated secrets and is never committed; documented versioned/encrypted S3 backend recovery in [Runbook 01](docs/runbooks/01-etcd-and-control-plane-backup-awareness.md) |
 | Provisioners and lifecycle behavior | No provisioners; bootstrap is a separate explicit shell script (`clusters/dev/bootstrap/bootstrap.sh`), avoiding Terraform-time cluster coupling; deletion/update behaviors documented for teardown/upgrade |
-| Terraform Cloud/Enterprise vs. OSS workflow | OSS CLI/local backend with AWS Secrets Manager and ESO for runtime secrets; CI performs static validation only (no cloud state mutation) |
+| Terraform Cloud/Enterprise vs. OSS workflow | OSS CLI/local backend with AWS Secrets Manager and ESO for runtime secrets; CI only validates the Terraform code (no cloud state mutation) |
 | Security and secrets hygiene | Generated RDS password, JWT seed, trace KEK, and Grafana admin password stored in Secrets Manager + Terraform state (sensitive); Checkov scans Terraform with narrow documented skips |
 
 ## Cost and Teardown

@@ -13,7 +13,7 @@ GITOPS_BOOTSTRAP_SCRIPT ?= clusters/dev/bootstrap/bootstrap.sh
 TEARDOWN_SCRIPT ?= scripts/teardown.sh
 RENDER_GATEWAY_DIR ?= .ci/rendered/gateway
 
-.PHONY: fmt tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-render gateway-checkov yamllint k8s-lint gitops-bootstrap gitops-teardown actionlint validate-all
+.PHONY: fmt tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-render gateway-checkov yamllint k8s-lint gitops-bootstrap gitops-teardown actionlint validate-all local-up local-down
 
 fmt:
 	$(TERRAFORM) fmt -recursive $(TF_DIR)
@@ -46,12 +46,14 @@ gateway-checkov: gateway-render
 	$(CHECKOV) -d $(RENDER_GATEWAY_DIR) --framework kubernetes --compact --quiet
 
 yamllint:
-	$(YAMLLINT) -c .yamllint.yml .github clusters platform apps charts
+	$(YAMLLINT) -c .yamllint.yml .github clusters local platform apps charts
 
 k8s-lint:
 	bash -n $(K8S_VALIDATE_SCRIPT)
 	bash -n $(GITOPS_BOOTSTRAP_SCRIPT)
 	bash -n $(TEARDOWN_SCRIPT)
+	bash -n local/up.sh
+	bash -n local/down.sh
 	bash $(K8S_VALIDATE_SCRIPT)
 
 gitops-bootstrap:
@@ -60,6 +62,13 @@ gitops-bootstrap:
 gitops-teardown:
 	@echo "Guarded teardown is intentionally not run by make; execute explicitly:"
 	@echo "  CONFIRM_TEARDOWN=destroy-eks-gitops-platform bash $(TEARDOWN_SCRIPT)"
+
+# The platform on this machine, without AWS.
+local-up:
+	bash local/up.sh
+
+local-down:
+	bash local/down.sh
 
 actionlint:
 	$(ACTIONLINT) -color
