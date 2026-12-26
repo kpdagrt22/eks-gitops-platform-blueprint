@@ -14,7 +14,7 @@ TEARDOWN_SCRIPT ?= scripts/teardown.sh
 RENDER_GATEWAY_DIR ?= .ci/rendered/gateway
 GATEWAY_VERSION ?= $(shell sed -n 's/^ *targetRevision: \([0-9.]*\)$$/\1/p' clusters/dev/applications/55-gateway.yaml)
 
-.PHONY: fmt tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-render gateway-checkov yamllint k8s-lint gitops-bootstrap gitops-teardown actionlint validate-all local-up local-down
+.PHONY: fmt tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-render gateway-checkov yamllint k8s-lint gitops-bootstrap gitops-teardown actionlint validate-all local-up attack local-down
 
 fmt:
 	$(TERRAFORM) fmt -recursive $(TF_DIR)
@@ -42,7 +42,7 @@ gateway-render:
 		oci://ghcr.io/kpdagrt22/charts/mcp-oauth21-security-gateway --version $(GATEWAY_VERSION) \
 		--namespace apps \
 		--values apps/gateway/values.yaml \
-		--set-file policy=apps/gateway/policy.json > $(RENDER_GATEWAY_DIR)/gateway.yaml
+		--set-file policy=apps/gateway/policy.json,approvedTools=apps/gateway/tools.json > $(RENDER_GATEWAY_DIR)/gateway.yaml
 
 gateway-checkov: gateway-render
 	$(CHECKOV) -d $(RENDER_GATEWAY_DIR) --framework kubernetes --compact --quiet --skip-check CKV_K8S_21,CKV_K8S_35
@@ -68,6 +68,10 @@ gitops-teardown:
 # The platform on this machine, without AWS.
 local-up:
 	bash local/up.sh
+
+# Plays an attack against it, and shows what stops it.
+attack:
+	python3 local/attack.py
 
 local-down:
 	bash local/down.sh

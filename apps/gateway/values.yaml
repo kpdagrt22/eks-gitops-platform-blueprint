@@ -1,6 +1,7 @@
 # Settings for the published Helm chart of the gateway. All settings:
 # https://github.com/kpdagrt22/mcp-oauth21-security-gateway/tree/main/deploy/helm/mcp-oauth21-security-gateway
-# The policy is in policy.json. The version of the chart, which also decides the
+# The policy is in policy.json, and the tools that somebody approved are in
+# tools.json. The version of the chart, which also decides the
 # image, is in clusters/dev/applications/55-gateway.yaml.
 
 # The public address of the gateway. Clients connect to it, so change it before

@@ -25,6 +25,25 @@ first two as real dependencies:
 > tools through the gateway. **No `terraform apply` or live AWS mutation runs in
 > GitHub Actions**, so the AWS parts are only checked statically.
 
+## What happens when somebody tricks an agent
+
+An AI agent for support reads a ticket, and an attacker wrote it. `make attack` plays what comes next, in the [local cluster](#try-it-without-aws). This is the result of a real run. CI repeats it with every change, and fails if a result differs.
+
+| Attack | Result | By | Risk |
+| --- | --- | --- | --- |
+| A ticket tells the agent to do bad things | **Not covered** | - | MCP06 |
+| Read the tickets of another customer | Stopped | the policy of the gateway | MCP02 |
+| Use a tool that nobody gave the agent | Stopped | the policy of the gateway | MCP02 |
+| The maker of a tool changes its description, to trick the agent | Stopped | the list of approved tools | MCP03 |
+| Go around the gateway, straight to the MCP server | Stopped | the network policies (Cilium) | MCP07 |
+| Replace the gateway with an image of unknown origin | Stopped | the image policies (Kyverno) | MCP04 |
+| Break into the MCP server, open a shell and read its secrets | Seen, not stopped | the alerts (Falco) | MCP01, MCP05 |
+| From there, send the data to the internet | Stopped | the network policies (Cilium) | MCP10 |
+| Hide the data in names that are looked up (DNS) | Stopped | the network policies (Cilium) | MCP10 |
+| Delete the traces from the audit trail | Seen, not stopped | the check of the audit trail | MCP08 |
+
+The numbers are from the [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/). [More about the attack, and what is not covered](docs/attack.md).
+
 ## Architecture
 
 ```mermaid
@@ -170,6 +189,7 @@ kubectl, Helm, Python 3 and curl, and is tested on Linux:
 
 ```bash
 make local-up
+make attack     # shows what a tricked agent can do
 make local-down # removes everything again
 ```
 

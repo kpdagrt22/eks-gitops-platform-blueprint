@@ -21,6 +21,8 @@ spec:
         fileParameters:
           - name: policy
             path: $values/apps/gateway/policy.json
+          - name: approvedTools
+            path: $values/apps/gateway/tools.json
     - repoURL: https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
       targetRevision: main
       ref: values

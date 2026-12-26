@@ -54,10 +54,14 @@ spec:
             - name: stub
               mountPath: /app
               readOnly: true
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: stub
           configMap:
             name: mcp-upstream
+        - name: tmp
+          emptyDir: {}
       # Workload NodePools in platform/karpenter/nodepools use this taint.
       tolerations:
         - key: dedicated

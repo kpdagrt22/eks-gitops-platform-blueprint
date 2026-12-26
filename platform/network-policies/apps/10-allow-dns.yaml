@@ -1,22 +1,25 @@
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
+# Only names inside the cluster. Otherwise somebody who breaks into a pod could hide
+# data in the names that it looks up, for example <data>.attacker.example.
+#
+# The chart of the gateway has a policy of its own that allows all names, for the
+# database and the company login. If your MCP server needs a name outside of the
+# cluster, add a policy for its pods, with `matchName`.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
 metadata:
   name: allow-dns-egress
   namespace: apps
 spec:
-  podSelector: {}
-  policyTypes:
-    - Egress
+  endpointSelector: {}
   egress:
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: kube-system
-          podSelector:
-            matchLabels:
-              k8s-app: kube-dns
-      ports:
-        - protocol: UDP
-          port: 53
-        - protocol: TCP
-          port: 53
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "**.cluster.local"

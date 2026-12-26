@@ -2,21 +2,14 @@
 """Checks the platform from local/up.sh: signs in to the gateway, makes one tool
 call that the policy allows and two that it refuses, tries to get around the network
 policies and to start bad images, and checks that a shell raises an alert."""
-import base64
 import datetime
-import hashlib
 import json
 import re
-import secrets
-import subprocess
 import sys
 import time
-from urllib import error, parse, request
 
-GATEWAY = "http://127.0.0.1:18080"
-AUDIENCE = "https://gateway.example.invalid/mcp"
-CALLBACK = "http://localhost/callback"
-CLIENT = "local-check"
+from client import approver_password, call_tool, gateway_port, get_token, kubectl, register_client, run, sign_in
+
 failed = False
 
 
@@ -26,75 +19,23 @@ def check(description, ok, detail=""):
     print(f"{'PASS' if ok else 'FAIL'}  {description}" + ("" if ok else f": {detail}"), flush=True)
 
 
-def run(*command, stdin=None):
-    return subprocess.run(command, input=stdin, capture_output=True, text=True)
-
-
-def kubectl(*args, stdin=None):
-    return run("kubectl", *args, stdin=stdin)
-
-
-class NoRedirect(request.HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
-
-
-def send(path, form=None, body=None, token=None):
-    """Returns the status, and the redirect target or the body."""
-    data = parse.urlencode(form).encode() if form else json.dumps(body).encode()
-    req = request.Request(GATEWAY + path, data)
-    if token:
-        req.add_header("Authorization", "Bearer " + token)
-        req.add_header("Content-Type", "application/json")
-    try:
-        with request.build_opener(NoRedirect).open(req, timeout=15) as response:
-            return response.status, response.read().decode()
-    except error.HTTPError as e:
-        return e.code, e.headers.get("Location") or e.read().decode()
-
-
-def sign_in(password):
-    verifier = secrets.token_urlsafe(32)
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    status, target = send("/oauth/authorize", {
-        "username": "platform-admin", "password": password, "decision": "approve",
-        "response_type": "code", "client_id": CLIENT, "redirect_uri": CALLBACK,
-        "code_challenge": challenge, "code_challenge_method": "S256", "resource": AUDIENCE})
-    code = parse.parse_qs(parse.urlparse(target).query).get("code", [""])[0] if status in (302, 303) else ""
-    return status, code, verifier
-
-
 def check_gateway():
-    sql = f"""INSERT INTO oauth_clients
-      (client_id, client_name, agent_id, redirect_uris, allowed_audiences, allowed_scopes, enabled)
-      VALUES ('{CLIENT}', 'Local check', 'support-triage', ARRAY['{CALLBACK}'], ARRAY['{AUDIENCE}'],
-              ARRAY['mcp:tools:read', 'mcp:tools:call'], true)
-      ON CONFLICT DO NOTHING;"""
-    result = run("docker", "exec", "-i", "eks-local-db", "psql", "-U", "gateway", "-v", "ON_ERROR_STOP=1", stdin=sql)
+    result = register_client()
     check("a client can be registered", result.returncode == 0, result.stderr)
 
-    secret = json.loads(kubectl("-n", "default", "get", "secret", "gateway-approver", "-o", "json").stdout)
-    password = base64.b64decode(secret["data"]["password"]).decode()
     status, code, _ = sign_in("wrong password")
     check("a wrong password is refused", not code, f"status {status}")
-    status, code, verifier = sign_in(password)
+    status, code, verifier = sign_in(approver_password())
     check("the approver can sign in", bool(code), f"status {status}")
-    status, body = send("/oauth/token", {
-        "grant_type": "authorization_code", "code": code, "redirect_uri": CALLBACK,
-        "client_id": CLIENT, "code_verifier": verifier, "resource": AUDIENCE})
+    status, token = get_token(code, verifier)
     check("the client gets a token", status == 200, f"status {status}")
-    token = json.loads(body).get("access_token", "") if status == 200 else ""
 
-    def call(tool, arguments):
-        return send("/mcp", token=token, body={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                                               "params": {"name": tool, "arguments": arguments}})
-
-    status, body = call("tickets.read", {"tenant": "acme-dev"})
-    check("the agent may read tickets of its own tenant", status == 200 and "stub executed tickets.read" in body,
+    status, body = call_tool(token, "tickets.read", {"tenant": "acme-dev"})
+    check("the agent may read tickets of its own tenant", status == 200 and "Ticket 4711" in body,
           f"status {status}: {body[:200]}")
-    status, body = call("tickets.read", {"tenant": "other"})
+    status, body = call_tool(token, "tickets.read", {"tenant": "other"})
     check("the agent may not read tickets of another tenant", status == 403, f"status {status}: {body[:200]}")
-    status, body = call("billing.refund", {})
+    status, body = call_tool(token, "billing.refund", {})
     check("the agent may not use a tool that is not in the policy", status == 403, f"status {status}: {body[:200]}")
 
 
@@ -167,6 +108,11 @@ def check_alerts():
                      "--profile", "restricted", "--stdin", "--tty", "--", "sh", stdin="")
     detail = result.stderr
     kubectl("-n", "apps", "exec", "deployment/mcp-upstream", "--", "sh", "-c", "id")
+    # That container shares the network of the gateway, which has to find its database
+    # and the company login.
+    result = kubectl("-n", "apps", "exec", pod, "--container", "debugger", "--",
+                     "python3", "-c", "import socket; socket.gethostbyname('example.com')")
+    check("the gateway can look up names outside of the cluster", result.returncode == 0, result.stderr)
     alerts = {"a shell in the gateway pod raises an alert": f"Shell in a container .*pod={pod} container=debugger ",
               "a shell in the MCP server raises an alert": "Shell in a container .*container=mcp-upstream "}
     for _ in range(20):
@@ -196,17 +142,11 @@ def check_metrics():
     check("metrics-server reads new metrics from the nodes", False, detail[:300])
 
 
-forward = subprocess.Popen(
-    ["kubectl", "-n", "apps", "port-forward", "service/mcp-oauth21-security-gateway", "18080:8080"],
-    stdout=subprocess.PIPE, text=True)
-try:
-    forward.stdout.readline()  # it is ready when it prints the first line
+with gateway_port():
     check_waves()
     check_gateway()
-    check_network()
-    check_images()
-    check_alerts()
-    check_metrics()
-finally:
-    forward.terminate()
+check_network()
+check_images()
+check_alerts()
+check_metrics()
 sys.exit(failed)
