@@ -67,8 +67,9 @@ print(json.dumps({"spec": {"source": {
     "path": "clusters/local",
     "targetRevision": sys.argv[1],
     "kustomize": {"patches": [
-        revision("cilium|metrics-server|external-secrets", "/spec/sources/1/targetRevision"),
-        revision("namespaces|network-policies-.*|mcp-oauth21-security-gateway", "/spec/source/targetRevision"),
+        revision("cilium|metrics-server|external-secrets|mcp-oauth21-security-gateway",
+                 "/spec/sources/1/targetRevision"),
+        revision("namespaces|network-policies-.*|mcp-upstream", "/spec/source/targetRevision"),
     ]},
 }}}))
 PY
@@ -90,12 +91,13 @@ kubectl -n kube-system delete daemonset kindnet kube-proxy
 kubectl -n argocd rollout restart deployment,statefulset
 
 step "Create the secrets of the gateway"
-image="$(python3 - <<'PY'
-import re
-text = open("charts/mcp-oauth21-security-gateway/values.yaml").read()
-print("@".join(re.search(rf'^  {key}: "?([^"\s]+)', text, re.M).group(1) for key in ("repository", "digest")))
-PY
-)"
+# The gateway hashes the password itself, in the version that Argo CD installs.
+chart_version="$(sed -n 's/^ *targetRevision: \([0-9.]*\)$/\1/p' clusters/dev/applications/55-gateway.yaml)"
+image="$(helm show values oci://ghcr.io/kpdagrt22/charts/mcp-oauth21-security-gateway --version "${chart_version}" |
+  python3 -c '
+import re, sys
+text = sys.stdin.read()
+print("@".join(re.search(rf"^  {key}: \"?([^\"\s]+)", text, re.M).group(1) for key in ("repository", "digest")))')"
 approver_password="$(random)"
 approver_hash="$(docker run --rm -i "${image}" -hash-password <<< "${approver_password}")"
 kubectl -n default create secret generic gateway-approver \

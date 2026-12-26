@@ -9,12 +9,21 @@ metadata:
     argocd.argoproj.io/sync-wave: "15"
 spec:
   project: apps
-  source:
-    repoURL: https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
-    targetRevision: main
-    path: charts/mcp-oauth21-security-gateway
-    helm:
-      releaseName: mcp-oauth21-security-gateway
+  sources:
+    # The published chart. It names its image by digest.
+    - repoURL: ghcr.io/kpdagrt22/charts
+      chart: mcp-oauth21-security-gateway
+      targetRevision: 0.3.0
+      helm:
+        releaseName: mcp-oauth21-security-gateway
+        valueFiles:
+          - $values/apps/gateway/values.yaml
+        fileParameters:
+          - name: policy
+            path: $values/apps/gateway/policy.json
+    - repoURL: https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
+      targetRevision: main
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: apps

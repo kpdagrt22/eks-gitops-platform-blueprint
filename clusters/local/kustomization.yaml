@@ -9,6 +9,7 @@ resources:
   - ../dev/applications/25-network-policies-apps.yaml
   - ../dev/applications/25-network-policies-platform.yaml
   - ../dev/applications/30-external-secrets.yaml
+  - ../dev/applications/50-mcp-upstream.yaml
   - ../dev/applications/55-gateway.yaml
   - network-policies.yaml
 patches:
@@ -37,7 +38,7 @@ patches:
       name: mcp-oauth21-security-gateway
     patch: |-
       - op: add
-        path: /spec/source/helm/valuesObject
+        path: /spec/sources/0/helm/valuesObject
         value:
           serviceMonitor:
             enabled: false

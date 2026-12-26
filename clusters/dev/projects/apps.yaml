@@ -7,6 +7,7 @@ spec:
   description: Application workloads and app-scoped network policies in namespace apps; no cluster-scoped resources and no plaintext Secrets.
   sourceRepos:
     - https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
+    - ghcr.io/kpdagrt22/charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: apps

@@ -69,6 +69,10 @@ Terraform defines five KMS-encrypted Secrets Manager entries under
 
 ### 2. Gateway chart hardening and in-cluster upstream stub
 
+> **Changed on 2026-12-26:** the gateway now publishes its own chart, which
+> replaces the copy that this section describes. The settings are in
+> `apps/gateway/`, and the stub is in `apps/mcp-upstream/`.
+
 `charts/mcp-oauth21-security-gateway` (chart `0.2.0`, app `0.2.0`) packages the
 Project 2 image contract:
 

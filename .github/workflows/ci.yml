@@ -82,7 +82,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/yamllint-venv"
           "$RUNNER_TEMP/yamllint-venv/bin/pip" install --disable-pip-version-check --quiet yamllint==1.38.0
           "$RUNNER_TEMP/yamllint-venv/bin/yamllint" --version
-          "$RUNNER_TEMP/yamllint-venv/bin/yamllint" -c .yamllint.yml .github clusters local platform apps charts
+          "$RUNNER_TEMP/yamllint-venv/bin/yamllint" -c .yamllint.yml .github clusters local platform apps
 
       - name: Shell syntax check
         run: |
@@ -102,7 +102,6 @@ jobs:
         with:
           directory: .
           framework: kubernetes
-          skip_path: charts
           soft_fail: false
           quiet: true
           compact: true
@@ -113,6 +112,9 @@ jobs:
         with:
           directory: .ci/rendered/gateway
           framework: kubernetes
+          # 21: Helm sets the namespace when it installs the chart. 35: the
+          # gateway reads its secrets only from environment variables.
+          skip_check: CKV_K8S_21,CKV_K8S_35
           soft_fail: false
           quiet: true
           compact: true

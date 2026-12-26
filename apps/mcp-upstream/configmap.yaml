@@ -1,15 +1,12 @@
-{{- if .Values.upstreamStub.enabled }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "gateway.fullname" . }}-upstream-stub
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "gateway.labels" . | nindent 4 }}
+  name: mcp-upstream
+  namespace: apps
 data:
   stub.py: |-
     #!/usr/bin/env python3
-    """Loopback/in-cluster JSON-RPC stub mirroring Project 2 dev-upstream behavior."""
+    """Answers MCP requests, but does nothing. It stands in for a real MCP server."""
     import json
     import os
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -100,4 +97,3 @@ data:
 
     if __name__ == "__main__":
         ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
-{{- end }}

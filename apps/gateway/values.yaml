@@ -1,0 +1,101 @@
+# Settings for the published Helm chart of the gateway. All settings:
+# https://github.com/kpdagrt22/mcp-oauth21-security-gateway/tree/main/deploy/helm/mcp-oauth21-security-gateway
+# The policy is in policy.json. The version of the chart, which also decides the
+# image, is in clusters/dev/applications/55-gateway.yaml.
+
+# The public address of the gateway. Clients connect to it, so change it before
+# you create the ingress.
+issuer: https://gateway.example.invalid
+upstreamUrl: http://mcp-upstream.apps.svc.cluster.local:8080/mcp
+
+env:
+  GATEWAY_ENV: production
+  GATEWAY_TRACE_KEY_ID: eks-gitops-dev
+
+# Terraform creates these four secrets.
+secretName: gateway-runtime-secrets
+externalSecret:
+  enabled: true
+  secretStoreRef:
+    name: aws-secretsmanager
+  keys:
+    GATEWAY_DATABASE_URL: eks-gitops-dev/gateway/database-url
+    GATEWAY_JWT_PRIVATE_KEY: eks-gitops-dev/gateway/jwt-private-key
+    GATEWAY_TRACE_KEK: eks-gitops-dev/gateway/trace-kek
+    GATEWAY_APPROVERS: eks-gitops-dev/gateway/approvers
+
+autoscaling:
+  enabled: true
+podDisruptionBudget:
+  enabled: true
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+networkPolicy:
+  enabled: true
+  clients:
+    # The load balancer, which has addresses in the VPC.
+    - ipBlock:
+        cidr: 10.20.0.0/16
+  metrics:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: observability
+  egress:
+    # The database, in the private subnets.
+    - to:
+        - ipBlock:
+            cidr: 10.20.2.0/24
+        - ipBlock:
+            cidr: 10.20.3.0/24
+      ports:
+        - port: 5432
+    # The MCP server.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: mcp-upstream
+      ports:
+        - port: 8080
+
+serviceMonitor:
+  enabled: true
+
+# A public address needs a certificate from ACM:
+# ingress:
+#   enabled: true
+#   className: alb
+#   annotations:
+#     alb.ingress.kubernetes.io/scheme: internet-facing
+#     alb.ingress.kubernetes.io/target-type: ip
+#     alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+#     alb.ingress.kubernetes.io/certificate-arn: <ARN of the certificate>
+
+# Spread the pods, but do not insist on it: the lab starts with one node.
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: mcp-oauth21-security-gateway
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: mcp-oauth21-security-gateway
+# Workload NodePools in platform/karpenter/nodepools use this taint.
+tolerations:
+  - key: dedicated
+    value: workloads
+    effect: NoSchedule

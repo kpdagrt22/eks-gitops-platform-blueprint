@@ -55,7 +55,7 @@ and the upstream project is retired; Alloy is the supported replacement.
 ## Gateway Metrics and Alerts
 
 ServiceMonitor `apps/mcp-oauth21-security-gateway` scrapes `:9090/metrics` every
-15s. The public `:8080/metrics` path returns `404` by design.
+30s. The public `:8080/metrics` path returns `404` by design.
 
 | Metric family | Dashboard | Alert |
 | --- | --- | --- |

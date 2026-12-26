@@ -109,13 +109,25 @@ def check_waves():
 
 
 def check_network():
-    def connects(address, port):
-        return kubectl("-n", "apps", "exec", "deploy/mcp-upstream", "--", "python3", "-c",
+    # A pod in a namespace without network policies, like an agent that somebody
+    # else runs in this cluster.
+    image = kubectl("-n", "apps", "get", "deployment", "mcp-upstream",
+                    "-o", "jsonpath={.spec.template.spec.containers[0].image}").stdout
+    kubectl("-n", "default", "run", "agent", "--image", image, "--command", "--", "sleep", "infinity")
+    result = kubectl("-n", "default", "wait", "pod/agent", "--for=condition=Ready", "--timeout=120s")
+    check("an agent starts in the cluster", result.returncode == 0, result.stderr)
+
+    def connects(namespace, pod, address, port):
+        return kubectl("-n", namespace, "exec", pod, "--", "python3", "-c",
                        f"import socket; socket.create_connection(('{address}', {port}), 5)").returncode == 0
 
-    # The gateway itself needs the database, so it is known to be up.
-    check("another pod cannot reach the database", not connects("10.20.2.10", 5432), "connected")
-    check("another pod cannot reach the internet", not connects("1.1.1.1", 443), "connected")
+    check("the agent has a working network", connects("default", "agent", "kube-dns.kube-system", 53), "no connection")
+    # The gateway has just used the MCP server and the database, so both are up.
+    check("the agent cannot go around the gateway to the MCP server",
+          not connects("default", "agent", "mcp-upstream.apps", 8080), "connected")
+    server = "deployment/mcp-upstream"
+    check("the MCP server cannot reach the database", not connects("apps", server, "10.20.2.10", 5432), "connected")
+    check("the MCP server cannot reach the internet", not connects("apps", server, "1.1.1.1", 443), "connected")
 
 
 def check_metrics():

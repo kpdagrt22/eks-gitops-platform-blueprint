@@ -12,6 +12,7 @@ K8S_VALIDATE_SCRIPT ?= scripts/validate-k8s.sh
 GITOPS_BOOTSTRAP_SCRIPT ?= clusters/dev/bootstrap/bootstrap.sh
 TEARDOWN_SCRIPT ?= scripts/teardown.sh
 RENDER_GATEWAY_DIR ?= .ci/rendered/gateway
+GATEWAY_VERSION ?= $(shell sed -n 's/^ *targetRevision: \([0-9.]*\)$$/\1/p' clusters/dev/applications/55-gateway.yaml)
 
 .PHONY: fmt tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-render gateway-checkov yamllint k8s-lint gitops-bootstrap gitops-teardown actionlint validate-all local-up local-down
 
@@ -33,20 +34,21 @@ tf-checkov:
 	$(CHECKOV) -d $(TF_DIR) --framework terraform --compact --quiet
 
 tf-checkov-k8s:
-	$(CHECKOV) -d . --framework kubernetes --compact --quiet --skip-path charts
+	$(CHECKOV) -d . --framework kubernetes --compact --quiet
 
 gateway-render:
 	mkdir -p $(RENDER_GATEWAY_DIR)
-	$(HELM) template mcp-oauth21-security-gateway charts/mcp-oauth21-security-gateway \
+	$(HELM) template mcp-oauth21-security-gateway \
+		oci://ghcr.io/kpdagrt22/charts/mcp-oauth21-security-gateway --version $(GATEWAY_VERSION) \
 		--namespace apps \
-		--values charts/mcp-oauth21-security-gateway/values.yaml \
-		--skip-tests > $(RENDER_GATEWAY_DIR)/gateway.yaml
+		--values apps/gateway/values.yaml \
+		--set-file policy=apps/gateway/policy.json > $(RENDER_GATEWAY_DIR)/gateway.yaml
 
 gateway-checkov: gateway-render
-	$(CHECKOV) -d $(RENDER_GATEWAY_DIR) --framework kubernetes --compact --quiet
+	$(CHECKOV) -d $(RENDER_GATEWAY_DIR) --framework kubernetes --compact --quiet --skip-check CKV_K8S_21,CKV_K8S_35
 
 yamllint:
-	$(YAMLLINT) -c .yamllint.yml .github clusters local platform apps charts
+	$(YAMLLINT) -c .yamllint.yml .github clusters local platform apps
 
 k8s-lint:
 	bash -n $(K8S_VALIDATE_SCRIPT)

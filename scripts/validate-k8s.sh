@@ -77,8 +77,7 @@ pull_chart() {
   done
 }
 
-# label|release|chart|repo|version|namespace|values-file
-# repo "local" means chart is a path relative to the repository root.
+# label|release|chart|repo|version|namespace|values-file|file for the value "policy"
 CHARTS=(
   "cilium|cilium|cilium|https://helm.cilium.io|1.20.6|kube-system|platform/cilium/values.yaml"
   "aws-load-balancer-controller|aws-load-balancer-controller|aws-load-balancer-controller|https://aws.github.io/eks-charts|3.8.0|kube-system|platform/aws-load-balancer-controller/values.yaml"
@@ -86,41 +85,39 @@ CHARTS=(
   "karpenter|karpenter|karpenter|oci://public.ecr.aws/karpenter/karpenter|1.15.5|kube-system|platform/karpenter/values.yaml"
   "external-secrets|external-secrets|external-secrets|https://charts.external-secrets.io|2.15.0|external-secrets|platform/external-secrets/values.yaml"
   "argocd|argocd|argo-cd|https://argoproj.github.io/argo-helm|10.20.12|argocd|clusters/dev/bootstrap/argocd-values.yaml"
-  "mcp-oauth21-security-gateway|mcp-oauth21-security-gateway|charts/mcp-oauth21-security-gateway|local|0.2.0|apps|charts/mcp-oauth21-security-gateway/values.yaml"
+  "mcp-oauth21-security-gateway|mcp-oauth21-security-gateway|mcp-oauth21-security-gateway|oci://ghcr.io/kpdagrt22/charts/mcp-oauth21-security-gateway|0.3.0|apps|apps/gateway/values.yaml|apps/gateway/policy.json"
   "kube-prometheus-stack|kube-prometheus-stack|kube-prometheus-stack|https://prometheus-community.github.io/helm-charts|96.9.1|observability|platform/observability/kube-prometheus-stack/values.yaml"
   "loki|loki|loki|https://grafana.github.io/helm-charts|7.7.0|observability|platform/observability/loki/values.yaml"
   "alloy|alloy|alloy|https://grafana.github.io/helm-charts|1.17.0|observability|platform/observability/alloy/values.yaml"
 )
 
 for spec in "${CHARTS[@]}"; do
-  IFS='|' read -r label release chart repo version namespace values_file <<< "${spec}"
+  IFS='|' read -r label release chart repo version namespace values_file policy_file <<< "${spec}"
   chart_tgz="${CHARTS_DIR}/${chart}-${version}.tgz"
 
-  if [[ "${repo}" == "local" ]]; then
-    chart_ref="${REPO_ROOT}/${chart}"
+  values=(--values "${REPO_ROOT}/${values_file}")
+  if [[ -n "${policy_file}" ]]; then
+    values+=(--set-file "policy=${REPO_ROOT}/${policy_file}")
+  fi
+
+  if [[ "${repo}" == oci://* ]]; then
+    pull_chart "${repo} ${chart}:${version}" helm pull "${repo}" --version "${version}" --destination "${CHARTS_DIR}"
   else
-    if [[ ! -f "${chart_tgz}" ]]; then
-      if [[ "${repo}" == oci://* ]]; then
-        pull_chart "${repo} ${chart}:${version}" helm pull "${repo}" --version "${version}" --destination "${CHARTS_DIR}"
-      else
-        pull_chart "${repo}/${chart} ${version}" helm pull "${chart}" --repo "${repo}" --version "${version}" --destination "${CHARTS_DIR}"
-      fi
-    fi
-    if [[ ! -f "${chart_tgz}" ]]; then
-      echo "error: expected chart archive not found: ${chart_tgz}" >&2
-      exit 1
-    fi
-    chart_ref="${chart_tgz}"
+    pull_chart "${repo}/${chart} ${version}" helm pull "${chart}" --repo "${repo}" --version "${version}" --destination "${CHARTS_DIR}"
+  fi
+  if [[ ! -f "${chart_tgz}" ]]; then
+    echo "error: expected chart archive not found: ${chart_tgz}" >&2
+    exit 1
   fi
 
   echo "==> Helm lint: ${label} ${version}"
-  helm lint "${chart_ref}" -f "${REPO_ROOT}/${values_file}"
+  helm lint "${chart_tgz}" "${values[@]}"
 
   echo "==> Helm template: ${label} ${version} -> ${release} (${namespace})"
   rendered_file="${RENDERED_DIR}/${label}.yaml"
-  helm template "${release}" "${chart_ref}" \
+  helm template "${release}" "${chart_tgz}" \
     --namespace "${namespace}" \
-    --values "${REPO_ROOT}/${values_file}" \
+    "${values[@]}" \
     --include-crds \
     --skip-tests > "${rendered_file}"
   document_count="$(grep -c '^kind:' "${rendered_file}" || true)"
@@ -134,7 +131,7 @@ if [[ -n "${RENDER_GATEWAY_DIR:-}" ]]; then
 fi
 
 for spec in "${CHARTS[@]}"; do
-  IFS='|' read -r label _ _ _ _ _ _ <<< "${spec}"
+  IFS='|' read -r label _ <<< "${spec}"
   echo "==> kubeconform: ${label}"
   run_kubeconform "${KC_ARGS[@]}" "${RENDERED_DIR}/${label}.yaml"
 done
@@ -152,7 +149,7 @@ RAW_ROOTS=(
   "${REPO_ROOT}/platform/external-secrets/config"
   "${REPO_ROOT}/platform/observability/config"
   "${REPO_ROOT}/platform/observability/secrets"
-  "${REPO_ROOT}/apps"
+  "${REPO_ROOT}/apps/mcp-upstream"
 )
 while IFS= read -r manifest; do
   RAW_MANIFESTS+=("${manifest}")

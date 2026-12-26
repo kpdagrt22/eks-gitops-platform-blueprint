@@ -104,7 +104,7 @@ sequenceDiagram
 | --- | --- |
 | **EKS foundation (PR #1)** | Consumes Project 1 VPC/KMS outputs; EKS `1.36` via `terraform-aws-modules/eks/aws` `21.30.2`; KMS Secret envelope encryption + control-plane log encryption; Pod Identity roles; minimal managed bootstrap node group; missing VPC interface endpoints; private KMS-encrypted RDS PostgreSQL 16 with forced TLS; four gateway Secrets Manager entries |
 | **GitOps platform (PR #2)** | Argo CD `10.20.12` App-of-Apps + least-privilege AppProjects; Cilium `1.20.6` overlay IPAM + kube-proxy replacement; Karpenter `1.15.5` Spot/On-Demand NodePools + EC2NodeClass; LBC `3.8.0`; metrics-server `3.14.0`; ESO `2.15.0` + `ClusterSecretStore`; default-deny NetworkPolicies; pinned kubeconform CRD catalog |
-| **Gateway + observability + ops (PR #3)** | `charts/mcp-oauth21-security-gateway` (restricted-PSA hardened, PDB/HPA/ServiceMonitor/NetworkPolicy/optional ALB Ingress, in-cluster upstream stub, chart-owned ESO `ExternalSecret`); KPS `96.9.1`; Loki `7.7.0` (`3.6.20`, single-binary); Alloy `1.17.0` (`v1.23.0`, API log collection); Grafana dashboard + 5 gateway alerts; Cilium/Hubble/Karpenter ServiceMonitors; `grafana/admin` secret + ESO sync; runbooks 01-03; guarded teardown; ADR-003; CI hardening |
+| **Gateway + observability + ops (PR #3)** | published gateway chart with the settings in `apps/gateway` (PDB, HPA, ServiceMonitor, NetworkPolicy, optional ALB Ingress, ESO `ExternalSecret`) and a stand-in MCP server; KPS `96.9.1`; Loki `7.7.0` (`3.6.20`, single-binary); Alloy `1.17.0` (`v1.23.0`, API log collection); Grafana dashboard + 5 gateway alerts; Cilium/Hubble/Karpenter ServiceMonitors; `grafana/admin` secret + ESO sync; runbooks 01-03; guarded teardown; ADR-003; CI hardening |
 
 ### Pinned component versions
 
@@ -120,7 +120,7 @@ sequenceDiagram
 | kube-prometheus-stack | chart `96.9.1` (`v0.96.0`) | `https://prometheus-community.github.io/helm-charts` |
 | Loki | chart `7.7.0` (explicit `loki.image.tag: "3.6.20"`) | `https://grafana.github.io/helm-charts` |
 | Grafana Alloy | chart `1.17.0` (`v1.23.0`) | `https://grafana.github.io/helm-charts` |
-| Gateway chart | local `mcp-oauth21-security-gateway` `0.2.0` (gateway `v0.2.0`) | `charts/mcp-oauth21-security-gateway` |
+| Gateway | chart `0.3.0` | `oci://ghcr.io/kpdagrt22/charts/mcp-oauth21-security-gateway` |
 | Promtail | excluded (chart `6.17.1` deprecated) | replaced by Alloy |
 
 Verified on 2026-12-21: the KPS chart bundles Grafana `15.5.0`,
@@ -133,7 +133,7 @@ repository is retired.
 ## Repository Layout
 
 ```text
-charts/mcp-oauth21-security-gateway/   Local Helm chart for the Project 2 gateway + upstream stub
+apps/                                  Settings of the gateway, and a stand-in MCP server
 clusters/dev/
   bootstrap/                           Argo CD bootstrap script, values, root Application
   projects/                            root, platform, apps, observability AppProjects
@@ -229,19 +229,19 @@ and the five KMS-encrypted Secrets Manager entries
 > the pods. They need `hostNetwork` or addresses from the VPC (the ENI mode of
 > Cilium). This repository does not solve that yet.
 
-The chart uses the published gateway image, pinned by digest. Nodes without
+The gateway chart names the image of its release by digest. Nodes without
 internet access need a copy in ECR. Create the ECR repository first, then:
 
 ```bash
 image=ghcr.io/kpdagrt22/mcp-oauth21-security-gateway
-digest=sha256:86c62deb42aeba749971d50a928d3d18c17d9df8b4d2b6c27a4fcde1ac70d399
+digest=sha256:fdf97608750dc7386cc832a7b38473f2bff32614b45a0fe633ecfa110baa7dcf
 gh attestation verify "oci://${image}@${digest}" -R kpdagrt22/mcp-oauth21-security-gateway
 docker buildx imagetools create \
-  --tag <your-ecr-registry>/mcp-oauth21-security-gateway:0.2.0 "${image}@${digest}"
+  --tag <your-ecr-registry>/mcp-oauth21-security-gateway:0.3.0 "${image}@${digest}"
 ```
 
-The copy keeps the digest. In `charts/mcp-oauth21-security-gateway/values.yaml`,
-change only `image.repository`, in a reviewed PR.
+The copy keeps the digest. In `apps/gateway/values.yaml`, set only
+`image.repository`, in a reviewed PR.
 
 ### 3. Bootstrap Argo CD and GitOps
 
@@ -263,8 +263,8 @@ This installs Argo CD `10.20.12`, applies the AppProjects, and submits
 | `-2` | `observability-secrets` (Grafana admin ExternalSecret) |
 | `0` | `observability` (kube-prometheus-stack + CRDs) |
 | `5` | `loki` |
-| `10` | `alloy`, `observability-config` (dashboard, rules, Cilium/Hubble/Karpenter ServiceMonitors) |
-| `15` | `mcp-oauth21-security-gateway` (gateway chart + ServiceMonitor + stub) |
+| `10` | `alloy`, `observability-config` (dashboard, rules, Cilium/Hubble/Karpenter ServiceMonitors), `mcp-upstream` |
+| `15` | `mcp-oauth21-security-gateway` |
 
 After Cilium is healthy on overlay IPs and kube-proxy replacement is active,
 perform the phased CNI migration in
@@ -273,11 +273,8 @@ perform the phased CNI migration in
 `enable_bootstrap_vpc_cni = false` and `enable_bootstrap_kube_proxy = false` in
 `terraform.tfvars`, review/apply, and roll bootstrap nodes.
 
-> **NAT-less upstream:** the chart defaults
-> `GATEWAY_UPSTREAM_MCP_URL` to `http://mcp-upstream.apps.svc.cluster.local:8080/mcp`
-> and deploys a hardened in-chart JSON-RPC stub (no internet egress). For a real
-> in-cluster MCP server, set `upstreamStub.enabled=false`, update
-> `config.upstreamMcpUrl`, and align `networkPolicy.upstream*` values.
+> **MCP server:** the gateway talks to a stand-in that does nothing. To use your
+> own server, see [`apps/README.md`](apps/README.md).
 
 ### 4. Access the gateway and observability
 
@@ -296,7 +293,7 @@ curl -fsS http://127.0.0.1:8080/healthz
 curl -fsS http://127.0.0.1:8080/readyz
 
 # Gateway metrics on dedicated internal port
-kubectl -n apps port-forward svc/mcp-oauth21-security-gateway 9090:9090
+kubectl -n apps port-forward svc/mcp-oauth21-security-gateway-metrics 9090:9090
 curl -fsS http://127.0.0.1:9090/metrics | grep '^gateway_'
 
 # Argo CD UI
@@ -410,8 +407,8 @@ CI Checkov runs three scans (Checkov `3.4.15`, action pinned by SHA):
 | Scan | Result | Notes |
 | --- | --- | --- |
 | Terraform (`terraform/`) | 103 passed, 0 failed, 7 skipped | Skips are documented lab exceptions: four generated gateway secrets + Grafana admin (`CKV2_AWS_57` rotation) and existing RDS/CloudWatch lab skips |
-| Raw Kubernetes (repository, `skip_path: charts`) | 0 failed | Raw manifests are mostly CRs; workload checks run against the rendered chart |
-| Rendered gateway (`charts/mcp-oauth21-security-gateway` via Helm, `.ci/rendered/gateway`) | 183 passed, 0 failed, 1 skipped | One narrow inline annotation skip on the gateway Deployment: `CKV_K8S_35` (Project 2 requires secret values as env vars; distroless has no file-loading wrapper; no plaintext Secret in Git) |
+| Raw Kubernetes (repository) | 92 passed, 0 failed | Includes the stand-in MCP server |
+| Rendered gateway (published chart with `apps/gateway/values.yaml`, `.ci/rendered/gateway`) | 0 failed | Leaves out `CKV_K8S_21` (Helm sets the namespace during the installation) and `CKV_K8S_35` (the gateway reads its secrets only from environment variables) |
 
 The rendered gateway output directory `.ci/` is ephemeral and git-ignored.
 `make validate-all` runs the local equivalents; `make gateway-checkov` renders
@@ -505,10 +502,10 @@ defaults for any shared or production environment.
 - [Runbook 02: Zero-Downtime Kubernetes Upgrade Drill](docs/runbooks/02-zero-downtime-upgrade-drill.md)
 - [Runbook 03: Pod Troubleshooting Playbook](docs/runbooks/03-pod-troubleshooting-playbook.md)
 - [Observability stack guide](platform/observability/README.md)
-- [Gateway chart guide](charts/mcp-oauth21-security-gateway/README.md)
+- [The gateway and your own MCP server](apps/README.md)
 - [Argo CD bootstrap and App-of-Apps](clusters/dev/README.md)
 
 ## Related Projects
 
 - [aws-zero-trust-landing-zone-tf](https://github.com/kpdagrt22/aws-zero-trust-landing-zone-tf) — Project 1: VPC, KMS, VPC endpoints, security baseline consumed by this repository.
-- [mcp-oauth21-security-gateway](https://github.com/kpdagrt22/mcp-oauth21-security-gateway) — Project 2: OAuth 2.1 + MCP security gateway image and runtime contract deployed by `charts/mcp-oauth21-security-gateway`.
+- [mcp-oauth21-security-gateway](https://github.com/kpdagrt22/mcp-oauth21-security-gateway) — Project 2: OAuth 2.1 + MCP security gateway, whose published chart this repository installs.
