@@ -4,7 +4,7 @@ metadata:
   name: observability
   namespace: argocd
 spec:
-  description: "Observability stack (kube-prometheus-stack, Loki, dashboards) in namespace observability; prepared for Mega-PR #3."
+  description: "Observability stack (kube-prometheus-stack, Loki, dashboards) in namespace observability."
   sourceRepos:
     - https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
     - https://prometheus-community.github.io/helm-charts

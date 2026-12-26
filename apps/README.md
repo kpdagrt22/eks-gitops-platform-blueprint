@@ -28,7 +28,7 @@ Everything here runs in the namespace `apps`.
 
 Change `targetRevision` in [`55-gateway.yaml`](../clusters/dev/applications/55-gateway.yaml) and the version in [`validate-k8s.sh`](../scripts/validate-k8s.sh), after reading the [changelog](https://github.com/kpdagrt22/mcp-oauth21-security-gateway/blob/main/CHANGELOG.md). The chart names the image of its release by digest.
 
-If the nodes cannot reach GHCR, [copy the image](../README.md#2-copy-the-images-to-a-registry-that-the-cluster-can-reach) first.
+If the nodes cannot reach GHCR, [copy the image](../docs/aws.md#2-copy-the-images-to-a-registry-that-the-cluster-can-reach) first.
 
 ## Secrets
 

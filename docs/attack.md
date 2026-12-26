@@ -8,7 +8,7 @@ No filter finds every text like this. So the question is what the agent, and the
 
 ## Play it yourself
 
-It takes about ten minutes and needs no AWS account, see [Try it](../README.md#try-it-without-aws):
+It takes about ten minutes and needs no AWS account, see [Try it](../README.md#try-it):
 
 ```bash
 make local-up

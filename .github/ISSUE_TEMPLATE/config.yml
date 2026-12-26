@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/security/advisories/new
+    about: Security problems are handled in private.

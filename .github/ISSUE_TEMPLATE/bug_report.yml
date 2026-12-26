@@ -1,0 +1,44 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Did you find a way around one of the security layers? Do not post it here. [Report it privately](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/security/advisories/new).
+        Remove account numbers, keys, tokens and passwords from anything you paste.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - The local cluster (make local-up)
+        - The attack (make attack)
+        - Argo CD applications or projects
+        - Gateway settings
+        - Policies or alerts
+        - Terraform or EKS
+        - Monitoring
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: For the local cluster, include everything after the last line that starts with "==>".
+    validations:
+      required: true
+  - type: textarea
+    id: state
+    attributes:
+      label: State of the cluster
+      description: Output of `kubectl -n argocd get applications` and `kubectl get pods -A`, if there is a cluster.
+      render: text
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Operating system, `docker version`, `kind version`, `kubectl version`, `helm version`, and the commit of this repository.
+    validations:
+      required: true
