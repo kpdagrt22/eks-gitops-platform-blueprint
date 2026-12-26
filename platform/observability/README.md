@@ -1,9 +1,9 @@
 # Observability Stack (`observability` namespace)
 
-Mega-PR #3 delivers a cost-minimal but production-shaped monitoring and logging
-layer for the gateway and platform. All resources are reconciled by Argo CD from
-this repository (no manual Helm installs) and no plaintext secrets are stored in
-Git.
+Monitoring and logs for the gateway and the platform, with small settings for a
+lab. It only runs on EKS, not in the local cluster, and so it is only checked
+against its schemas. Argo CD installs everything from this repository, and no
+secret is in Git.
 
 ## Components
 

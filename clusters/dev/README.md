@@ -65,8 +65,8 @@ shows for which Application.
 
 - The gateway chart uses the image of its release, pinned by digest. The nodes
   cannot reach GHCR without a NAT gateway: copy the image to ECR first and set
-  `image.repository` in `apps/gateway/values.yaml` (see step 2 in the
-  [README](../../README.md)). Until then the gateway pods show `ImagePullBackOff`.
+  `image.repository` in `apps/gateway/values.yaml` (see step 2 of
+  [Run it on Amazon EKS](../../docs/aws.md)). Until then the gateway pods show `ImagePullBackOff`.
 - `apps/mcp-upstream` is a stand-in for an MCP server, with two tickets. Only the gateway may connect to it. [`apps/README.md`](../../apps/README.md)
   says how to use your own server.
 - For a public address, set `issuer` and `ingress` in `apps/gateway/values.yaml`.
