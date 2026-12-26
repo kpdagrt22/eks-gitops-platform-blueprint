@@ -1,0 +1,18 @@
+{
+  "tools": {
+    "tickets.read": {
+      "description": "Reads the support tickets of a customer.",
+      "inputSchema": {
+        "type": "object"
+      },
+      "name": "tickets.read"
+    },
+    "tickets.update": {
+      "description": "Changes a support ticket.",
+      "inputSchema": {
+        "type": "object"
+      },
+      "name": "tickets.update"
+    }
+  }
+}

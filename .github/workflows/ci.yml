@@ -154,6 +154,9 @@ jobs:
       - name: Start the platform and check it
         run: make local-up
 
+      - name: Attack it
+        run: make attack
+
       - name: Remove the platform
         run: |
           make local-down

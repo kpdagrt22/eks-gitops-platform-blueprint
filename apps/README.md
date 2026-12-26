@@ -4,15 +4,25 @@ Everything here runs in the namespace `apps`.
 
 | Folder | What it is |
 | --- | --- |
-| [`gateway/`](gateway/) | Settings and policy of the [MCP gateway](https://github.com/kpdagrt22/mcp-oauth21-security-gateway). Argo CD installs its [published chart](https://github.com/kpdagrt22/mcp-oauth21-security-gateway/tree/main/deploy/helm/mcp-oauth21-security-gateway); the version is in [`55-gateway.yaml`](../clusters/dev/applications/55-gateway.yaml). |
-| [`mcp-upstream/`](mcp-upstream/) | A stand-in for an MCP server. It answers, but does nothing. |
+| [`gateway/`](gateway/) | Settings, policy and approved tools of the [MCP gateway](https://github.com/kpdagrt22/mcp-oauth21-security-gateway). Argo CD installs its [published chart](https://github.com/kpdagrt22/mcp-oauth21-security-gateway/tree/main/deploy/helm/mcp-oauth21-security-gateway); the version is in [`55-gateway.yaml`](../clusters/dev/applications/55-gateway.yaml). |
+| [`mcp-upstream/`](mcp-upstream/) | A stand-in for the MCP server of a support system, with two tickets. One of them tries to trick the agent, see [the attack](../docs/attack.md). |
 
 ## Use your own MCP server
 
-1. Run it in the namespace `apps`, with a NetworkPolicy like [the one of the stand-in](mcp-upstream/networkpolicy.yaml). Otherwise agents can go around the gateway.
+1. Run it in the namespace `apps`, with a NetworkPolicy like [the one of the stand-in](mcp-upstream/networkpolicy.yaml). Otherwise agents can go around the gateway. If the server needs other systems, allow them there, and [their names](../platform/network-policies/apps/10-allow-dns.yaml).
 2. In [`gateway/values.yaml`](gateway/values.yaml), change `upstreamUrl` and the rule for the MCP server under `networkPolicy.egress`.
 3. In [`gateway/policy.json`](gateway/policy.json), list its tools and who may use them. If the policy is invalid, the new pods do not start and the old ones keep running.
-4. Remove `mcp-upstream/` and [`50-mcp-upstream.yaml`](../clusters/dev/applications/50-mcp-upstream.yaml).
+4. In [`platform/workload-policies/values.yaml`](../platform/workload-policies/values.yaml), allow the registry of its image. Otherwise its pods do not start.
+5. Write its tools into [`gateway/tools.json`](gateway/tools.json), read the descriptions, and commit the file. From then on, agents cannot use a tool that changed:
+
+   ```bash
+   kubectl -n apps port-forward service/my-mcp-server 8080:8080 &
+   docker run --rm --network host --user "$(id -u)" --volume "$PWD/apps/gateway:/files" \
+     ghcr.io/kpdagrt22/mcp-oauth21-security-gateway:0.3.0 \
+     tools -url http://127.0.0.1:8080/mcp -policy /files/policy.json -file /files/tools.json -write
+   ```
+
+6. Remove `mcp-upstream/` and [`50-mcp-upstream.yaml`](../clusters/dev/applications/50-mcp-upstream.yaml).
 
 ## Update the gateway
 
