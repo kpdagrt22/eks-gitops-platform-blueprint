@@ -86,7 +86,7 @@ def check_images():
         return policy.group(1) if policy else result.stderr
 
     gateway = "ghcr.io/kpdagrt22/mcp-oauth21-security-gateway"
-    reason = refused_by(gateway + ":0.3.0")
+    reason = refused_by(gateway + ":0.4.0")
     check("the released image of the gateway may start", reason == "nothing", reason)
     # A part of the same image, for one kind of machine. Only the whole image has a
     # record of its build.
