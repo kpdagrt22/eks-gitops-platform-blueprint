@@ -88,7 +88,7 @@ Mostly the database is full, down or refuses the password. When it works again, 
 Somebody or something wanted to start a pod in `apps` that breaks a [rule](../platform/workload-policies/values.yaml). It did not start.
 
 ```bash
-kubectl -n apps get events --field-selector type=Warning --sort-by=.lastTimestamp | grep -i policy
+kubectl get events --all-namespaces --field-selector reason=PolicyViolation
 ```
 
 - **`verify-origin-gateway`:** the image is not one that the gateway's repository released. Take this seriously.
@@ -97,7 +97,7 @@ kubectl -n apps get events --field-selector type=Warning --sort-by=.lastTimestam
 
 ## TrafficBlocked
 
-A pod wanted to open a connection that no [network policy](../platform/network-policies) allows. The alert names both sides.
+Something wanted to open a connection that no [network policy](../platform/network-policies) allows. The alert names both sides. It only watches connections from and to `apps`, the dashboard shows the others too.
 
 - **From `apps/mcp-upstream` to the outside:** the MCP server does not need that. Somebody may be sending data away, so look for alerts from Falco at the same time.
 - **To `apps/mcp-upstream`:** something wants to go around the gateway.

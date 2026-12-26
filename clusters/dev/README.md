@@ -81,9 +81,9 @@ shows for which Application.
   registry there first. Otherwise its pods do not start.
 - **If Kyverno is down, no new pods start in `apps`.** What runs keeps running.
   [The way out](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/blob/main/docs/from-reporting-to-blocking.md#5-be-ready-for-a-crash-of-kyverno).
-- The alerts are in the log of Falco: `kubectl -n security logs daemonset/falco -c falco`.
-  [What they mean, what to do, and how to send them to Slack](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/blob/main/falco-rules/README.md).
-- Both come from
+- The alerts of Falco go to Alertmanager, like those of Prometheus.
+  [What each alert means, what to do, and how to send them to Slack](../../docs/alerts.md).
+- The policies and the rules of Falco come from
   [k8s-runtime-supplychain-hardening](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening),
   at the commit in `22-workload-policies.yaml` and `22-falco.yaml`.
 

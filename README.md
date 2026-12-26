@@ -76,19 +76,19 @@ Each layer assumes that the one before it can fail. The gateway decides what an 
 | Network | Cilium, closed by default in `apps`, `platform` and `observability` |
 | Images and alerts | Kyverno and Falco, with rules from [k8s-runtime-supplychain-hardening](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening) |
 | Secrets | External Secrets |
-| Monitoring (only on EKS) | Prometheus, Grafana, Loki, Alloy |
+| Monitoring | Prometheus, Alertmanager and Grafana, with [alerts for security events](docs/alerts.md). Loki and Alloy for logs, only on EKS. |
 | Machines (only on EKS) | Karpenter, load balancer controller, on the network of [aws-zero-trust-landing-zone-tf](https://github.com/kpdagrt22/aws-zero-trust-landing-zone-tf) |
 
 ## What is tested
 
 | Test | What it shows |
 | --- | --- |
-| [`make local-up`](local/up.sh), in a real cluster (kind, Kubernetes 1.36) | Argo CD installs everything in the right order. [The check at the end](local/check.py) signs in to the gateway, calls tools, and tries to get around the network and image policies. |
+| [`make local-up`](local/up.sh), in a real cluster (kind, Kubernetes 1.36) | Argo CD installs everything in the right order. [The check at the end](local/check.py) signs in to the gateway, calls tools, tries to get around the network and image policies, and waits for the alerts. |
 | [`make attack`](local/attack.py), in the same cluster | The table above |
 | [`scripts/validate-k8s.sh`](scripts/validate-k8s.sh) | Every chart and manifest fits its schema, and the Argo CD projects permit what they install |
 | Terraform `validate`, TFLint and Checkov | The AWS code is valid and follows common rules. CI never creates anything in AWS. |
 
-**Not tested:** anything on EKS. The parts that only run there are Terraform, Karpenter, the load balancer controller and the monitoring.
+**Not tested:** anything on EKS. The parts that only run there are Terraform, Karpenter, the load balancer controller, Loki and Alloy.
 
 ## Limits
 
@@ -103,7 +103,7 @@ Each layer assumes that the one before it can fail. The gateway decides what an 
 - [Run it on EKS](docs/aws.md): steps, costs, and how to remove it
 - Runbooks: [backup of the cluster](docs/runbooks/01-etcd-and-control-plane-backup-awareness.md), [upgrade without downtime](docs/runbooks/02-zero-downtime-upgrade-drill.md), [a pod does not work](docs/runbooks/03-pod-troubleshooting-playbook.md)
 - Decisions: [EKS](docs/adr/ADR-001-eks-foundation.md), [network, machines and Argo CD](docs/adr/ADR-002-cilium-karpenter-and-gitops-platform.md), [secrets and monitoring](docs/adr/ADR-003-gitops-secrets-and-observability.md)
-- [Dashboards and alerts of the gateway](platform/observability/README.md)
+- [What each alert means, and what to do](docs/alerts.md), and [how the monitoring is set up](platform/observability/README.md)
 - [Which topics of the CKA and Terraform exams are in here](docs/certifications.md)
 
 Found a mistake, or does it not start on your machine? [Open an issue](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/issues/new/choose). For your own changes, see [CONTRIBUTING.md](CONTRIBUTING.md), and for security problems [SECURITY.md](SECURITY.md).

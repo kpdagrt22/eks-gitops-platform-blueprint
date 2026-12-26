@@ -142,10 +142,14 @@ tests:
               description: The policy verify-origin-gateway refused a pod in apps.
               runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#podrefused
 
-  - name: a connection that a network policy blocked, but no other lost packets
+  - name: blocked connections from and to the MCP server, but no other lost packets
     interval: 30s
     input_series:
       - series: hubble_drop_total{reason="POLICY_DENIED", protocol="TCP", source_namespace="default", source_workload="attacker", destination_namespace="apps", destination_workload="mcp-upstream"}
+        values: _x20 3x40
+      - series: hubble_drop_total{reason="POLICY_DENIED", protocol="TCP", source_namespace="apps", source_workload="mcp-upstream", destination_namespace="", destination_workload=""}
+        values: _x20 3x40
+      - series: hubble_drop_total{reason="POLICY_DENIED", protocol="TCP", source_namespace="", source_workload="", destination_namespace="argocd", destination_workload="argocd-redis"}
         values: _x20 3x40
       - series: hubble_drop_total{reason="STALE_OR_UNROUTABLE_IP", protocol="TCP", source_namespace="apps", source_workload="gateway", destination_namespace="", destination_workload=""}
         values: _x20 3x40
@@ -157,12 +161,17 @@ tests:
             exp_annotations:
               summary: The network policies blocked a connection
               description: From default/attacker to apps/mcp-upstream. Without a name, it is outside of the cluster.
-              runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#trafficblocked
+              runbook_url: &traffic https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#trafficblocked
+          - exp_labels: {severity: warning, area: security, source_namespace: apps, source_workload: mcp-upstream}
+            exp_annotations:
+              summary: The network policies blocked a connection
+              description: From apps/mcp-upstream to /. Without a name, it is outside of the cluster.
+              runbook_url: *traffic
 
   - name: a source that is gone, down or broken
     interval: 30s
     input_series:
-      - {series: 'up{job="mcp-oauth21-security-gateway"}', values: 1x60}
+      - {series: 'up{job="mcp-oauth21-security-gateway-metrics"}', values: 1x60}
       - {series: 'up{job="kyverno-svc-metrics"}', values: 1x4 0x56}
       - {series: 'up{job="falco-falcosidekick"}', values: 1x60}
       - {series: 'kube_daemonset_status_number_unavailable{namespace="security", daemonset="falco"}', values: 0x4 1x56}

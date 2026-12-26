@@ -101,12 +101,17 @@ spec:
             description: "The policy {{ $labels.policy_name }} refused a pod in {{ $labels.resource_namespace }}."
             runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#podrefused
 
+        # From and to `apps`, the namespace with the MCP server. In the others, a
+        # connection can be blocked for a moment while something starts.
         - alert: TrafficBlocked
           expr: |
             sum by (source_namespace, source_workload, destination_namespace, destination_workload) (
-              (hubble_drop_total{reason="POLICY_DENIED"}
-                unless hubble_drop_total{reason="POLICY_DENIED"} offset 10m)
-              or increase(hubble_drop_total{reason="POLICY_DENIED"}[10m])
+              (hubble_drop_total{reason="POLICY_DENIED", source_namespace="apps"}
+                unless hubble_drop_total{reason="POLICY_DENIED", source_namespace="apps"} offset 10m)
+              or increase(hubble_drop_total{reason="POLICY_DENIED", source_namespace="apps"}[10m])
+              or (hubble_drop_total{reason="POLICY_DENIED", destination_namespace="apps"}
+                unless hubble_drop_total{reason="POLICY_DENIED", destination_namespace="apps"} offset 10m)
+              or increase(hubble_drop_total{reason="POLICY_DENIED", destination_namespace="apps"}[10m])
             ) > 0
           labels:
             severity: warning
@@ -119,8 +124,8 @@ spec:
         # Without its sources, all of the above stay silent.
         - alert: SecurityAlertsBlind
           expr: |
-            up{job=~"mcp-oauth21-security-gateway|kyverno-svc-metrics|hubble-metrics|falco-falcosidekick"} == 0
-            or absent(up{job="mcp-oauth21-security-gateway"})
+            up{job=~"mcp-oauth21-security-gateway-metrics|kyverno-svc-metrics|hubble-metrics|falco-falcosidekick"} == 0
+            or absent(up{job="mcp-oauth21-security-gateway-metrics"})
             or absent(up{job="kyverno-svc-metrics"})
             or absent(up{job="hubble-metrics"})
             or absent(up{job="falco-falcosidekick"})

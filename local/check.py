@@ -24,7 +24,9 @@ def check(description, ok, detail=""):
 
 
 PROMETHEUS = "http://127.0.0.1:19090/api/v1/query?"
-SOURCES = {"mcp-oauth21-security-gateway", "kyverno-svc-metrics", "hubble-metrics", "falco-falcosidekick"}
+CONFIG = Path(__file__).resolve().parent.parent / "platform/observability/config"
+# The ones that the alert SecurityAlertsBlind waits for.
+SOURCES = set(re.findall(r'absent\(up\{job="([^"]+)"', (CONFIG / "prometheus-rules-security.yaml").read_text(encoding="utf-8")))
 
 
 def query(expression):
@@ -45,7 +47,8 @@ def check_monitoring():
                 break
             time.sleep(5)
         down = [series["metric"] for series in query("up == 0")]
-    check("Prometheus reads the metrics of the gateway, Kyverno, Cilium and Falco", not missing, f"{missing}; down: {down}")
+    check("Prometheus reads the metrics of the gateway, Kyverno, Cilium and Falco", len(SOURCES) == 4 and not missing,
+          f"{missing}; down: {down}")
     time.sleep(60)  # each source again, and then the alerts
     active = alerts()
     check("a quiet platform raises no security alert", not active, active)
@@ -56,17 +59,16 @@ def check_security_alerts():
     active = wait_for_alerts(*expected)
     for name in sorted(expected):
         check(f"the alert {name!r} has arrived", name in active, active)
-    others = {name: text for name, text in active.items() if name not in expected}
+    others = {name: texts for name, texts in active.items() if name not in expected}
     check("there is no other security alert", not others, others)
 
 
 def check_dashboards():
-    folder = Path(__file__).resolve().parent.parent / "platform/observability/config"
     admin = secret("observability", "grafana-admin")
     with port("observability", "kube-prometheus-stack-grafana", "13000:80"):
         found = get_json("http://127.0.0.1:13000/api/search?type=dash-db", (admin["admin-user"], admin["admin-password"]))
     with port("observability", "kube-prometheus-stack-prometheus", "19090:9090"):
-        for file in sorted(folder.glob("grafana-dashboard-*.yaml")):
+        for file in sorted(CONFIG.glob("grafana-dashboard-*.yaml")):
             text = file.read_text(encoding="utf-8")
             dashboard = json.loads(text[text.index("json: |-") + len("json: |-"):])
             name = dashboard["title"]

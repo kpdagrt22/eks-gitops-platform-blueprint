@@ -218,7 +218,8 @@ arrived = wait_for_alerts(*raised - {"ToolChanged"})
 for name in sorted(raised - {"ToolChanged"}):
     if name not in arrived:
         failed = True
-    print(f"   {name}: {arrived.get(name, 'MISSING')}")
+    for text in arrived.get(name, ["MISSING"]):
+        print(f"   {name}: {' '.join(text.split())[:240]}")
 
 table = "\n".join(["| Attack | Result | By | Alert | Risk |", "| --- | --- | --- | --- | --- |", *rows])
 print(f"\n{table}")

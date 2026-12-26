@@ -60,10 +60,14 @@ def get_json(url, user=None):
 
 
 def alerts():
-    """The security alerts that Alertmanager has right now: from Prometheus and Falco."""
+    """The security alerts that Alertmanager has right now, from Prometheus and Falco:
+    the descriptions by name."""
     with port("observability", "kube-prometheus-stack-alertmanager", "19093:9093"):
         active = get_json("http://127.0.0.1:19093/api/v2/alerts?" + parse.urlencode({"filter": 'area="security"'}))
-    return {alert["labels"]["alertname"]: alert["annotations"]["description"] for alert in active}
+    found = {}
+    for alert in active:
+        found.setdefault(alert["labels"]["alertname"], []).append(alert["annotations"]["description"])
+    return found
 
 
 def wait_for_alerts(*names, seconds=150):
