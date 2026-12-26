@@ -63,6 +63,17 @@ def check_security_alerts():
     check("there is no other security alert", not others, others)
 
 
+def empty_panels(dashboard):
+    """The panels without data, and what Prometheus answered."""
+    empty = {}
+    for panel in dashboard["panels"]:
+        for target in panel.get("targets", []):
+            result = query(target["expr"].replace("$__range", "10m").replace("$__rate_interval", "10m"))
+            if not result or isinstance(result, str):
+                empty[panel["title"]] = result
+    return empty
+
+
 def check_dashboards():
     admin = secret("observability", "grafana-admin")
     with port("observability", "kube-prometheus-stack-grafana", "13000:80"):
@@ -73,13 +84,10 @@ def check_dashboards():
             dashboard = json.loads(text[text.index("json: |-") + len("json: |-"):])
             name = dashboard["title"]
             check(f"Grafana has the dashboard {name!r}", dashboard["uid"] in {d["uid"] for d in found}, [d["uid"] for d in found])
-            empty = {}
-            for panel in dashboard["panels"]:
-                for target in panel.get("targets", []):
-                    expression = target["expr"].replace("$__range", "10m").replace("$__rate_interval", "10m")
-                    result = query(expression)
-                    if not result or isinstance(result, str):
-                        empty[panel["title"]] = result
+            # A panel with a rate needs two scrapes after the first event.
+            end = time.monotonic() + 150
+            while (empty := empty_panels(dashboard)) and time.monotonic() < end:
+                time.sleep(10)
             check("each panel of it shows something", not empty, empty)
 
 
