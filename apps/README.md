@@ -1,56 +1,34 @@
-# Applications (`apps/`)
+# Applications
 
-`apps/` is the namespace-level application area for the `apps` namespace. The
-Project 2 `mcp-oauth21-security-gateway` workload is not stored as raw manifests
-here; it is packaged as a Helm chart in
-[`charts/mcp-oauth21-security-gateway/`](../charts/mcp-oauth21-security-gateway/README.md)
-and reconciled by the Argo CD Application
-[`clusters/dev/applications/55-gateway.yaml`](../clusters/dev/applications/55-gateway.yaml)
-(sync wave `15`).
+Everything here runs in the namespace `apps`.
 
-## What lives where
-
-| Concern | Location |
+| Folder | What it is |
 | --- | --- |
-| Gateway Deployment, Service, ServiceAccount, ConfigMap policy, PDB, HPA, ServiceMonitor, NetworkPolicy, optional ALB Ingress, optional upstream stub | `charts/mcp-oauth21-security-gateway/` |
-| Gateway `ExternalSecret` (`gateway-runtime-secrets`) mapping the four Secrets Manager keys | `charts/mcp-oauth21-security-gateway/templates/externalsecret.yaml` (replaces the PR #2 standalone manifest) |
-| Namespace `apps` (Pod Security `restricted`) | `platform/namespaces/namespaces.yaml` |
-| Baseline default-deny, DNS, and kube-apiserver NetworkPolicies for `apps` | `platform/network-policies/apps/` |
-| Gateway-specific ingress/egress NetworkPolicies (ALB 8080, Prometheus 9090, DNS, RDS 5432, upstream stub) | Rendered by the gateway chart so they version with the workload |
+| [`gateway/`](gateway/) | Settings and policy of the [MCP gateway](https://github.com/kpdagrt22/mcp-oauth21-security-gateway). Argo CD installs its [published chart](https://github.com/kpdagrt22/mcp-oauth21-security-gateway/tree/main/deploy/helm/mcp-oauth21-security-gateway); the version is in [`55-gateway.yaml`](../clusters/dev/applications/55-gateway.yaml). |
+| [`mcp-upstream/`](mcp-upstream/) | A stand-in for an MCP server. It answers, but does nothing. |
 
-The former `apps/gateway/external-secret.yaml` was removed in favour of
-chart-owned `ExternalSecret` generation, preserving a single Argo CD owner for
-the gateway runtime Secret (no plaintext `Secret` manifest exists in Git).
+## Use your own MCP server
 
-## Runtime secret contract (ESO-managed)
+1. Run it in the namespace `apps`, with a NetworkPolicy like [the one of the stand-in](mcp-upstream/networkpolicy.yaml). Otherwise agents can go around the gateway.
+2. In [`gateway/values.yaml`](gateway/values.yaml), change `upstreamUrl` and the rule for the MCP server under `networkPolicy.egress`.
+3. In [`gateway/policy.json`](gateway/policy.json), list its tools and who may use them. If the policy is invalid, the new pods do not start and the old ones keep running.
+4. Remove `mcp-upstream/` and [`50-mcp-upstream.yaml`](../clusters/dev/applications/50-mcp-upstream.yaml).
 
-Kubernetes Secret `apps/gateway-runtime-secrets` is created by External Secrets
-Operator from `ClusterSecretStore/aws-secretsmanager` and contains:
+## Update the gateway
 
-- `GATEWAY_DATABASE_URL` ← `eks-gitops-dev/gateway/database-url`
-- `GATEWAY_JWT_PRIVATE_KEY` ← `eks-gitops-dev/gateway/jwt-private-key`
-- `GATEWAY_TRACE_KEK` ← `eks-gitops-dev/gateway/trace-kek`
-- `GATEWAY_APPROVERS` ← `eks-gitops-dev/gateway/approvers` (password hashes only)
+Change `targetRevision` in [`55-gateway.yaml`](../clusters/dev/applications/55-gateway.yaml) and the version in [`validate-k8s.sh`](../scripts/validate-k8s.sh), after reading the [changelog](https://github.com/kpdagrt22/mcp-oauth21-security-gateway/blob/main/CHANGELOG.md). The chart names the image of its release by digest.
 
-The gateway consumes these as environment variables via `envFrom.secretRef`
-(Project 2's distroless binary reads them from the environment). Never commit
-Secret values or create plaintext Kubernetes `Secret` manifests in this
-directory.
+If the nodes cannot reach GHCR, [copy the image](../README.md#2-copy-the-images-to-a-registry-that-the-cluster-can-reach) first.
 
-## Workload contract
+## Secrets
 
-- Published distroless image of the Project 2 release `v0.2.0`, pinned by digest.
-  Set `image.repository` to your copy if the nodes cannot reach GHCR.
-- User/group `65532:65532`, non-root, read-only root filesystem, dropped
-  capabilities, RuntimeDefault seccomp, no privilege escalation (satisfies
-  `restricted` PSA).
-- Ports `8080` (public HTTP `/healthz`, `/readyz`, OAuth/MCP) and `9090`
-  (metrics only).
-- Tolerates Karpenter workload taint `dedicated=workloads:NoSchedule`; runs two
-  replicas with PDB/HPA and soft anti-affinity for a single-node lab bootstrap.
-- Upstream MCP defaults to the in-cluster `mcp-upstream` stub
-  (`http://mcp-upstream.apps.svc.cluster.local:8080/mcp`) so the NAT-less VPC
-  needs no external egress. See the chart README to switch to a real in-cluster
-  upstream Service.
+Nothing secret is in Git. Terraform stores these in AWS Secrets Manager, and External Secrets writes them to the Secret `gateway-runtime-secrets`:
 
-See [`apps/gateway/README.md`](gateway/README.md) for the point-of-entry notes.
+| Name in the Secret | Name in Secrets Manager |
+| --- | --- |
+| `GATEWAY_DATABASE_URL` | `eks-gitops-dev/gateway/database-url` |
+| `GATEWAY_JWT_PRIVATE_KEY` | `eks-gitops-dev/gateway/jwt-private-key` |
+| `GATEWAY_TRACE_KEK` | `eks-gitops-dev/gateway/trace-kek` |
+| `GATEWAY_APPROVERS` (password hashes) | `eks-gitops-dev/gateway/approvers` |
+
+After a change, restart the gateway: `kubectl -n apps rollout restart deployment/mcp-oauth21-security-gateway`.

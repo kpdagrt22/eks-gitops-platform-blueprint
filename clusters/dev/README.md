@@ -32,8 +32,8 @@ Argo CD / Helm / Terraform available locally.
 | `-2` | `observability-secrets` | ESO `ExternalSecret` for `grafana-admin` (before Grafana starts) |
 | `0` | `observability` | kube-prometheus-stack `96.9.1` (CRDs, Operator, Prometheus, Alertmanager, Grafana, KSM) |
 | `5` | `loki` | Loki `7.7.0` single-binary (`loki.image.tag: 3.6.20`) |
-| `10` | `alloy`, `observability-config` | Alloy `1.17.0` API-based log shipping; PrometheusRule, Grafana dashboard ConfigMap, Cilium/Hubble/Karpenter ServiceMonitors |
-| `15` | `mcp-oauth21-security-gateway` | Gateway Helm chart (`charts/mcp-oauth21-security-gateway`), its ESO `ExternalSecret`, ServiceMonitor, NetworkPolicies, PDB/HPA, and in-cluster upstream stub |
+| `10` | `alloy`, `observability-config`, `mcp-upstream` | Alloy `1.17.0` API-based log shipping; PrometheusRule, Grafana dashboard ConfigMap, Cilium/Hubble/Karpenter ServiceMonitors; the stand-in for an MCP server |
+| `15` | `mcp-oauth21-security-gateway` | The [published chart](https://github.com/kpdagrt22/mcp-oauth21-security-gateway/tree/main/deploy/helm/mcp-oauth21-security-gateway) of the gateway `0.3.0` with the settings in [`apps/gateway`](../../apps/gateway/) |
 
 All Applications use automated sync with `prune: true`, `selfHeal: true`,
 `ServerSideApply=true`, and `ApplyOutOfSyncOnly=true`. Chart values are sourced
@@ -51,8 +51,8 @@ shows for which Application.
 - `root` — manages only `Application` objects in `argocd`.
 - `platform` — platform charts in `kube-system`, `platform`, `external-secrets`,
   and `cilium-secrets` with explicit cluster-resource kinds.
-- `apps` — Git-only source, namespace `apps` only, no cluster-scoped resources,
-  **no `Secret` kind**; allows the gateway chart's Deployments, Services,
+- `apps` — this repository and the published gateway chart, namespace `apps`
+  only, no cluster-scoped resources, **no `Secret` kind**; allows Deployments, Services,
   ConfigMaps, ServiceAccounts, HPAs, PDBs, Ingress, NetworkPolicies,
   ExternalSecrets, and ServiceMonitors.
 - `observability` — Git, Prometheus community, and Grafana chart repositories;
@@ -63,22 +63,16 @@ shows for which Application.
 
 ## Gateway Image and Upstream Before First Sync
 
-- `apps` syncs the gateway chart with the published image
-  `ghcr.io/kpdagrt22/mcp-oauth21-security-gateway:0.2.0`, pinned by digest. The
-  nodes cannot reach GHCR without a NAT gateway: copy the image to ECR first and
-  change `image.repository` (see step 2 in the [README](../../README.md)). Until
-  then the gateway pods show `ImagePullBackOff`.
-- By default the chart deploys a hardened in-cluster Python JSON-RPC
-  `upstreamStub` (`Service/mcp-upstream` on port `8080`) and sets
-  `GATEWAY_UPSTREAM_MCP_URL=http://mcp-upstream.apps.svc.cluster.local:8080/mcp`,
-  so the NAT-less VPC needs no external egress. Disable `upstreamStub.enabled`
-  and point `config.upstreamMcpUrl` plus `networkPolicy.upstream*` at a real
-  in-cluster MCP Service when available.
-- Optional public ALB: set `ingress.enabled=true` with `ingress.certificateArn`
-  (ACM ARN), `ingress.host`, and `config.oauthIssuer`/`config.audience` set to
-  the public HTTPS URL. The chart NetworkPolicy already allows the ALB/VPC CIDR
-  to gateway port `8080`. Keep `ingress.enabled=false` (ClusterIP + port-forward)
-  for the zero-public-ingress lab.
+- The gateway chart uses the image of its release, pinned by digest. The nodes
+  cannot reach GHCR without a NAT gateway: copy the image to ECR first and set
+  `image.repository` in `apps/gateway/values.yaml` (see step 2 in the
+  [README](../../README.md)). Until then the gateway pods show `ImagePullBackOff`.
+- `apps/mcp-upstream` is a stand-in for an MCP server. It answers, but does
+  nothing. Only the gateway may connect to it. [`apps/README.md`](../../apps/README.md)
+  says how to use your own server.
+- For a public address, set `issuer` and `ingress` in `apps/gateway/values.yaml`.
+  The network policy already allows the VPC, so also the load balancer. Without
+  it, use a port-forward.
 
 ## Operator Access
 
@@ -92,7 +86,7 @@ curl -fsS http://127.0.0.1:8080/healthz
 curl -fsS http://127.0.0.1:8080/readyz
 
 # Gateway internal metrics
-kubectl -n apps port-forward svc/mcp-oauth21-security-gateway 9090:9090
+kubectl -n apps port-forward svc/mcp-oauth21-security-gateway-metrics 9090:9090
 curl -fsS http://127.0.0.1:9090/metrics | grep '^gateway_'
 
 # Observability UI/APIs (see platform/observability/README.md for credential handling)

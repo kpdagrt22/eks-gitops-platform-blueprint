@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-upstream
+  namespace: apps
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-upstream
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mcp-upstream
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mcp-upstream
+          image: python:3.12-alpine@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc
+          imagePullPolicy: Always
+          command: ["python3", "-B", "/app/stub.py"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: http
+              containerPort: 8080
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: stub
+              mountPath: /app
+              readOnly: true
+      volumes:
+        - name: stub
+          configMap:
+            name: mcp-upstream
+      # Workload NodePools in platform/karpenter/nodepools use this taint.
+      tolerations:
+        - key: dedicated
+          value: workloads
+          effect: NoSchedule

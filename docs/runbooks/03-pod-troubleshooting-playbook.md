@@ -43,10 +43,8 @@ Classify the symptom before changing anything:
 1. Read the scheduler message from `describe pod` (`FailedScheduling`) and
    events.
 2. **Taints/tolerations:** Karpenter workload NodePools carry
-   `dedicated=workloads:NoSchedule`. Gateway chart pods include that toleration;
-   the upstream stub also needs to run (it inherits the chart toleration only if
-   configured; check `kubectl -n apps get deployment mcp-upstream -o yaml`). A
-   pod without the toleration stays Pending on workload nodes.
+   `dedicated=workloads:NoSchedule`. The gateway and `mcp-upstream` have that
+   toleration. A pod without it stays Pending on workload nodes.
    ```bash
    kubectl get nodes -o custom-columns='NAME:.metadata.name,TAINTS:.spec.taints[*].key,READY:.status.conditions[-1].status'
    kubectl get nodepools.karpenter.sh -o yaml
@@ -96,12 +94,11 @@ kubectl get events -n apps --field-selector reason=Failed
   aws ec2 describe-vpc-endpoints --filters Name=vpc-id,Values=<project1-vpc-id> \
     --query 'VpcEndpoints[].{Service:ServiceName,State:State}'
   ```
-- **Default tag + `pullPolicy: Always`** is intentional for immutable redeploys;
-  a missing tag or digest mismatch will keep failing. Confirm the digest exists
+- **Gateway image:** the chart names it by digest. Confirm that this digest exists
   in ECR.
-- **Python stub image:** `python:3.12-alpine` is digest-pinned in chart values;
-  if the registry is unreachable in a locked-down environment, mirror it to ECR
-  and override `upstreamStub.image.repository`/`digest`.
+- **Image of `mcp-upstream`:** `python:3.12-alpine`, also by digest. If the nodes
+  cannot reach Docker Hub, copy it to ECR and change `image` in
+  `apps/mcp-upstream/deployment.yaml`.
 
 ## 4. CrashLoopBackOff and configuration errors
 
@@ -149,7 +146,7 @@ kubectl -n apps port-forward svc/mcp-oauth21-security-gateway 8080:8080
 curl -fsS http://127.0.0.1:8080/healthz
 curl -fsS http://127.0.0.1:8080/readyz
 # Metrics are only on the internal port (not the public Service port):
-kubectl -n apps port-forward svc/mcp-oauth21-security-gateway 9090:9090
+kubectl -n apps port-forward svc/mcp-oauth21-security-gateway-metrics 9090:9090
 curl -fsS http://127.0.0.1:9090/metrics | grep '^gateway_' | head
 ```
 
@@ -173,13 +170,13 @@ curl -fsS http://127.0.0.1:9090/metrics | grep '^gateway_' | head
 - **Symptom: MCP requests fail after auth succeeds.**
   - Confirm the in-cluster upstream stub is Ready:
     `kubectl -n apps get deployment,svc,endpoints mcp-upstream`.
-  - Default `config.upstreamMcpUrl` is
+  - `upstreamUrl` in `apps/gateway/values.yaml` is
     `http://mcp-upstream.apps.svc.cluster.local:8080/mcp`; there is **no NAT
     Gateway and no external upstream egress**. A real upstream must be an
     in-cluster Service (or reachable through approved Project 1 VPC endpoints).
-  - Chart NetworkPolicy permits gateway egress only to DNS, RDS subnets, and the
-    configured `upstreamNamespace`/`upstreamPodLabels`/`upstreamPort`. If you
-    point at a different Service, update those values in Git.
+  - The NetworkPolicy lets the gateway reach only DNS, the RDS subnets and the
+    pods of `mcp-upstream`. For a different server, change
+    `networkPolicy.egress` in the same file.
   - Stub logs: `kubectl -n apps logs deployment/mcp-upstream --tail=50`.
     The stub answers JSON-RPC `initialize`, `ping`, `tools/list`, `tools/call`
     and `/healthz`.
@@ -247,11 +244,10 @@ Common patterns:
 - `DROPPED` flows between `observability` and `apps:9090` → check Prometheus
   egress policy `platform/network-policies/observability/30-allow-metrics-scraping.yaml`
   and the gateway chart NetworkPolicy ingress on 9090.
-- `DROPPED` flows from gateway to upstream stub → check `upstreamPodLabels`
-  (`app.kubernetes.io/name: mcp-upstream-stub`), namespace `apps`, port 8080,
-  and the stub NetworkPolicy (`mcp-upstream-allow`). Gateway egress policy uses
-  the chart's `networkPolicy.upstream*` values; if you deploy a different
-  upstream, update values in Git.
+- `DROPPED` flows from gateway to upstream stub → check
+  `networkPolicy.egress` in `apps/gateway/values.yaml` (label
+  `app.kubernetes.io/name: mcp-upstream`, port 8080) and
+  `apps/mcp-upstream/networkpolicy.yaml`.
 - `DROPPED` DNS → check `10-allow-dns.yaml` and CoreDNS labels.
 - Prometheus cannot scrape kubelet/cAdvisor or CoreDNS → verify VPC CIDR 10250
   and `kube-system` 9153 egress in `30-allow-metrics-scraping.yaml`. Cilium

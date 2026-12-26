@@ -1,0 +1,21 @@
+# An agent that reaches the MCP server directly goes around the gateway and its
+# policy, so only the gateway may connect.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mcp-upstream
+  namespace: apps
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-upstream
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: mcp-oauth21-security-gateway
+      ports:
+        - port: 8080

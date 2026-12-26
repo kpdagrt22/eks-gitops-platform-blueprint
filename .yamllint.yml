@@ -1,9 +1,6 @@
 ---
 extends: default
 
-ignore: |
-  charts/*/templates/
-
 rules:
   document-start: disable
   line-length:

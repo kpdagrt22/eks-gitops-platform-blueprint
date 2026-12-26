@@ -151,6 +151,7 @@ fi
 # Delete workloads before observability CRDs/controllers go away.
 for app in \
   mcp-oauth21-security-gateway \
+  mcp-upstream \
   observability-config \
   alloy \
   loki \
