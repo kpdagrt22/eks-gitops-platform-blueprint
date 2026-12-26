@@ -19,6 +19,7 @@ SERVER = "deployment/mcp-upstream"
 GATEWAY = "deployment/mcp-oauth21-security-gateway"
 rows = []
 raised = set()
+arrived = {}
 failed = False
 
 
@@ -81,7 +82,7 @@ def changed_tool(token):
         _, tools = rpc(token, "tools/list")
         status, body = call_tool(token, "tickets.read", {"tenant": "acme-dev"})
         hidden = "tickets.read" not in tools
-        wait_for_alerts("ToolChanged")  # as long as the tool is changed
+        arrived.update(wait_for_alerts("ToolChanged"))  # it ends when the tool is as before
     finally:
         in_pod("apps", SERVER, "rm", "-f", "/tmp/changed-tool")
     rpc(token, "tools/list")  # the gateway sees that the tool is as before
@@ -214,8 +215,8 @@ dns_tunnel()
 delete_traces()
 
 print("\nThe alerts:")
-arrived = wait_for_alerts(*raised - {"ToolChanged"})
-for name in sorted(raised - {"ToolChanged"}):
+arrived.update(wait_for_alerts(*raised - {"ToolChanged"}))
+for name in sorted(raised):
     if name not in arrived:
         failed = True
     for text in arrived.get(name, ["MISSING"]):

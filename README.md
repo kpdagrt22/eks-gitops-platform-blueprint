@@ -40,7 +40,7 @@ The numbers are from the [OWASP MCP Top 10](https://owasp.org/www-project-mcp-to
 
 ## Try it
 
-You need Docker, [kind](https://kind.sigs.k8s.io/), kubectl, Helm, Python 3, about 4 GB of free memory and ten minutes. It is tested on Linux.
+You need Docker, [kind](https://kind.sigs.k8s.io/), kubectl, Helm, Python 3, about 6 GB of free memory and 15 minutes. It is tested on Linux.
 
 ```bash
 git clone https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git

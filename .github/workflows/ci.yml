@@ -160,6 +160,9 @@ jobs:
       - name: Attack it
         run: make attack
 
+      - name: Show how much memory it needs
+        run: docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+
       - name: Remove the platform
         run: |
           make local-down
