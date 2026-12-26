@@ -1,0 +1,40 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: workload-policies
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  project: platform
+  sources:
+    # The policies of k8s-runtime-supplychain-hardening, at a commit of its main
+    # branch. validate-k8s.sh checks that Falco uses the same one.
+    - repoURL: https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening.git
+      targetRevision: 5fe0589ac345ec0fa53b359388de198c27c24344
+      path: charts/workload-policies
+      helm:
+        releaseName: workload-policies
+        valueFiles:
+          - $values/platform/workload-policies/values.yaml
+    - repoURL: https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: security
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - ApplyOutOfSyncOnly=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

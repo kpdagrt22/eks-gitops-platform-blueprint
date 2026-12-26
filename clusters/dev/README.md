@@ -26,8 +26,8 @@ Argo CD / Helm / Terraform available locally.
 | --- | --- | --- |
 | `-40` | `namespaces` | Create `platform`, `apps`, `observability`, `external-secrets` with PSA labels |
 | `-30` | `cilium` | Cilium `1.20.6` overlay CNI + kube-proxy replacement; metrics Services enabled for later ServiceMonitors |
-| `-20` | `aws-load-balancer-controller`, `metrics-server` | Ingress and HPA metrics prerequisites |
-| `-10` | `karpenter-controller`, `external-secrets` | Pod Identity controllers and ESO CRDs |
+| `-20` | `aws-load-balancer-controller`, `metrics-server`, `kyverno` | Ingress and HPA metrics prerequisites; Kyverno `1.20` |
+| `-10` | `karpenter-controller`, `external-secrets`, `workload-policies`, `falco` | Pod Identity controllers and ESO CRDs; the rules for pods in `apps`; alerts when somebody opens a shell or reads a secret there |
 | `-5` | `karpenter-nodepools`, `external-secrets-config`, `network-policies-*` | EC2NodeClass/NodePools, ClusterSecretStore, default-deny baselines |
 | `-2` | `observability-secrets` | ESO `ExternalSecret` for `grafana-admin` (before Grafana starts) |
 | `0` | `observability` | kube-prometheus-stack `96.9.1` (CRDs, Operator, Prometheus, Alertmanager, Grafana, KSM) |
@@ -49,7 +49,7 @@ shows for which Application.
 ### AppProjects and least privilege
 
 - `root` — manages only `Application` objects in `argocd`.
-- `platform` — platform charts in `kube-system`, `platform`, `external-secrets`,
+- `platform` — platform charts in `kube-system`, `platform`, `external-secrets`, `security`,
   and `cilium-secrets` with explicit cluster-resource kinds.
 - `apps` — this repository and the published gateway chart, namespace `apps`
   only, no cluster-scoped resources, **no `Secret` kind**; allows Deployments, Services,
@@ -73,6 +73,20 @@ shows for which Application.
 - For a public address, set `issuer` and `ingress` in `apps/gateway/values.yaml`.
   The network policy already allows the VPC, so also the load balancer. Without
   it, use a port-forward.
+
+## Policies and alerts
+
+- [`platform/workload-policies/values.yaml`](../../platform/workload-policies/values.yaml)
+  says which images may start in `apps`: from which registries, and that the gateway
+  image must come from a release of its repository. For another MCP server, add its
+  registry there first. Otherwise its pods do not start.
+- **If Kyverno is down, no new pods start in `apps`.** What runs keeps running.
+  [The way out](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/blob/main/docs/from-reporting-to-blocking.md#5-be-ready-for-a-crash-of-kyverno).
+- The alerts are in the log of Falco: `kubectl -n security logs daemonset/falco -c falco`.
+  [What they mean, what to do, and how to send them to Slack](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/blob/main/falco-rules/README.md).
+- Both come from
+  [k8s-runtime-supplychain-hardening](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening),
+  at the commit in `22-workload-policies.yaml` and `22-falco.yaml`.
 
 ## Operator Access
 

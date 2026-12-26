@@ -4,7 +4,7 @@ metadata:
   name: platform
   namespace: argocd
 spec:
-  description: Core platform add-ons (Cilium, AWS Load Balancer Controller, metrics-server, Karpenter, External Secrets Operator) and security baselines.
+  description: Core platform add-ons (Cilium, AWS Load Balancer Controller, metrics-server, Karpenter, External Secrets Operator, Kyverno, Falco) and security baselines.
   sourceRepos:
     - https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
     - https://helm.cilium.io
@@ -12,6 +12,9 @@ spec:
     - https://kubernetes-sigs.github.io/metrics-server
     - public.ecr.aws/karpenter
     - https://charts.external-secrets.io
+    - https://kyverno.github.io/kyverno
+    - https://falcosecurity.github.io/charts
+    - https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening.git
   destinations:
     - server: https://kubernetes.default.svc
       namespace: kube-system
@@ -19,6 +22,8 @@ spec:
       namespace: external-secrets
     - server: https://kubernetes.default.svc
       namespace: platform
+    - server: https://kubernetes.default.svc
+      namespace: security
     # The Cilium chart creates this namespace for the secrets of TLS policies.
     - server: https://kubernetes.default.svc
       namespace: cilium-secrets
@@ -47,6 +52,10 @@ spec:
       kind: EC2NodeClass
     - group: external-secrets.io
       kind: ClusterSecretStore
+    - group: policies.kyverno.io
+      kind: ValidatingPolicy
+    - group: policies.kyverno.io
+      kind: ImageValidatingPolicy
   namespaceResourceWhitelist:
     - group: "*"
       kind: "*"

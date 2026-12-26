@@ -1,0 +1,35 @@
+# Falco raises an alert when somebody does in a container what an attacker does
+# after breaking in. The rules, and what to do when an alert comes:
+# https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/tree/main/falco-rules
+customRules:
+  settings.yaml: |-
+    - list: watched_namespaces
+      items: [apps]
+      override:
+        items: replace
+
+falco:
+  # Only the rules from there. Without this, Falco also loads its own.
+  rules_files:
+    - /etc/falco/rules.d
+
+driver:
+  kind: modern_ebpf
+  modernEbpf:
+    # Four capabilities instead of a privileged container.
+    leastPrivileged: true
+  loader:
+    enabled: false
+
+# Would download rules from the internet while Falco runs.
+falcoctl:
+  artifact:
+    install:
+      enabled: false
+    follow:
+      enabled: false
+
+# Every node, also those of Karpenter, which have a taint.
+tolerations:
+  - operator: Exists
+    effect: NoSchedule

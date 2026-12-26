@@ -1,0 +1,18 @@
+# Kyverno checks each new pod in the namespaces that have policies, see
+# platform/workload-policies.
+
+# Kyverno must not check itself, or it cannot start again after a crash. The same
+# goes for the network.
+config:
+  webhooks:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - security
+
+# While Kyverno is down, no new pods start in `apps`. For production, use 3.
+admissionController:
+  replicas: 1
