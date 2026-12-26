@@ -1,0 +1,136 @@
+# Alerts for a security team. docs/alerts.md says for each one what it means and what
+# to do. The alerts of Falco do not come from here, they go to Alertmanager directly.
+#
+# Most of them count events in the last 10 minutes. A counter often appears only with
+# its first event, and increase() does not see that one: it needs a value from before.
+# So a counter that did not exist 10 minutes ago is added with its full value.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: security
+  namespace: observability
+  labels:
+    app.kubernetes.io/part-of: eks-gitops-platform-blueprint
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: security.rules
+      rules:
+        - alert: StolenTokenUsed
+          expr: |
+            sum(
+              (gateway_oauth_events_total{event="refresh_reuse_detected"}
+                unless gateway_oauth_events_total{event="refresh_reuse_detected"} offset 10m)
+              or increase(gateway_oauth_events_total{event="refresh_reuse_detected"}[10m])
+            ) > 0
+          labels:
+            severity: critical
+            area: security
+          annotations:
+            summary: "Somebody used an old token of an agent"
+            description: "A refresh token was used a second time, so two parties have it. The gateway has ended the session."
+            runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#stolentokenused
+
+        - alert: AgentRefused
+          expr: |
+            round(sum(
+              (gateway_mcp_decisions_total{decision="deny"}
+                unless gateway_mcp_decisions_total{decision="deny"} offset 10m)
+              or increase(gateway_mcp_decisions_total{decision="deny"}[10m])
+            )) > 1
+          labels:
+            severity: warning
+            area: security
+          annotations:
+            summary: "The gateway refused calls of an agent"
+            description: "{{ $value }} calls in 10 minutes. An agent wants something that its policy forbids."
+            runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#agentrefused
+
+        - alert: ToolChanged
+          expr: max(gateway_tools_not_approved{change="changed"}) > 0
+          labels:
+            severity: warning
+            area: security
+          annotations:
+            summary: "A tool is not the one that you approved"
+            description: "{{ $value }} tools of the MCP server have another description or other arguments. Agents cannot use them."
+            runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#toolchanged
+
+        - alert: SignInsRefused
+          expr: |
+            round(sum(
+              (gateway_oauth_rejections_total{reason="access_denied"}
+                unless gateway_oauth_rejections_total{reason="access_denied"} offset 10m)
+              or increase(gateway_oauth_rejections_total{reason="access_denied"}[10m])
+            )) > 4
+          labels:
+            severity: warning
+            area: security
+          annotations:
+            summary: "Many sign-ins of approvers failed"
+            description: "{{ $value }} in 10 minutes. Somebody may be guessing a password."
+            runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#signinsrefused
+
+        - alert: AuditRecordFailed
+          expr: |
+            sum by (operation) (
+              (gateway_audit_operations_total{outcome="error"}
+                unless gateway_audit_operations_total{outcome="error"} offset 10m)
+              or increase(gateway_audit_operations_total{outcome="error"}[10m])
+            ) > 0
+          labels:
+            severity: critical
+            area: security
+          annotations:
+            summary: "The gateway could not write to the audit trail"
+            description: "The step \"{{ $labels.operation }}\" failed."
+            runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#auditrecordfailed
+
+        - alert: PodRefused
+          expr: |
+            sum by (resource_namespace, policy_name) (
+              ({__name__=~"kyverno_(image_)?validating_policy_results_total", result="fail", policy_validation_mode="Deny", execution_cause="admission_request"}
+                unless {__name__=~"kyverno_(image_)?validating_policy_results_total", result="fail", policy_validation_mode="Deny", execution_cause="admission_request"} offset 10m)
+              or increase({__name__=~"kyverno_(image_)?validating_policy_results_total", result="fail", policy_validation_mode="Deny", execution_cause="admission_request"}[10m])
+            ) > 0
+          labels:
+            severity: warning
+            area: security
+          annotations:
+            summary: "A pod was not allowed to start"
+            description: "The policy {{ $labels.policy_name }} refused a pod in {{ $labels.resource_namespace }}."
+            runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#podrefused
+
+        - alert: TrafficBlocked
+          expr: |
+            sum by (source_namespace, source_workload, destination_namespace, destination_workload) (
+              (hubble_drop_total{reason="POLICY_DENIED"}
+                unless hubble_drop_total{reason="POLICY_DENIED"} offset 10m)
+              or increase(hubble_drop_total{reason="POLICY_DENIED"}[10m])
+            ) > 0
+          labels:
+            severity: warning
+            area: security
+          annotations:
+            summary: "The network policies blocked a connection"
+            description: "From {{ $labels.source_namespace }}/{{ $labels.source_workload }} to {{ $labels.destination_namespace }}/{{ $labels.destination_workload }}. Without a name, it is outside of the cluster."
+            runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#trafficblocked
+
+        # Without its sources, all of the above stay silent.
+        - alert: SecurityAlertsBlind
+          expr: |
+            up{job=~"mcp-oauth21-security-gateway|kyverno-svc-metrics|hubble-metrics|falco-falcosidekick"} == 0
+            or absent(up{job="mcp-oauth21-security-gateway"})
+            or absent(up{job="kyverno-svc-metrics"})
+            or absent(up{job="hubble-metrics"})
+            or absent(up{job="falco-falcosidekick"})
+            or kube_daemonset_status_number_unavailable{namespace="security", daemonset="falco"} > 0
+            or absent(kube_daemonset_status_number_unavailable{namespace="security", daemonset="falco"})
+          for: 10m
+          labels:
+            severity: critical
+            area: security
+          annotations:
+            summary: "Some security alerts do not work"
+            description: "Prometheus gets no data from {{ or $labels.job $labels.daemonset }}."
+            runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#securityalertsblind

@@ -1,0 +1,188 @@
+# Tests for platform/observability/config/prometheus-rules-security.yaml, run by
+# scripts/test-alerts.py. One value every 30 seconds, "_" means that there is none.
+rule_files: [rules.yaml]
+evaluation_interval: 30s
+tests:
+  - name: the first use of a stolen token counts, although its counter did not exist before
+    interval: 30s
+    input_series:
+      - series: gateway_oauth_events_total{event="refresh_reuse_detected", pod="gateway-1"}
+        values: _x20 1x60
+    alert_rule_test:
+      - {eval_time: 9m, alertname: StolenTokenUsed, exp_alerts: []}
+      - eval_time: 10m30s
+        alertname: StolenTokenUsed
+        exp_alerts:
+          - exp_labels: {severity: critical, area: security}
+            exp_annotations: &stolen
+              summary: Somebody used an old token of an agent
+              description: A refresh token was used a second time, so two parties have it. The gateway has ended the session.
+              runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#stolentokenused
+      # Nothing new for 10 minutes.
+      - {eval_time: 25m, alertname: StolenTokenUsed, exp_alerts: []}
+
+  - name: the next one counts too
+    interval: 30s
+    input_series:
+      - series: gateway_oauth_events_total{event="refresh_reuse_detected", pod="gateway-1"}
+        values: 1x60 2x60
+    alert_rule_test:
+      - {eval_time: 29m, alertname: StolenTokenUsed, exp_alerts: []}
+      - eval_time: 32m
+        alertname: StolenTokenUsed
+        exp_alerts:
+          - exp_labels: {severity: critical, area: security}
+            exp_annotations: *stolen
+
+  - name: a new pod of the gateway that starts to count at 0 is no event
+    interval: 30s
+    input_series:
+      - series: gateway_oauth_events_total{event="refresh_reuse_detected", pod="gateway-1"}
+        values: 3x40 _x40
+      - series: gateway_oauth_events_total{event="refresh_reuse_detected", pod="gateway-2"}
+        values: _x40 0x40
+    alert_rule_test:
+      - {eval_time: 22m, alertname: StolenTokenUsed, exp_alerts: []}
+      - {eval_time: 30m, alertname: StolenTokenUsed, exp_alerts: []}
+
+  - name: one refused call is a mistake, two are an alert
+    interval: 30s
+    input_series:
+      - series: gateway_mcp_decisions_total{decision="deny", pod="gateway-1"}
+        values: 5x40 6x40 7x4 8x40
+      - series: gateway_mcp_decisions_total{decision="allow", pod="gateway-1"}
+        values: 0+10x120
+    alert_rule_test:
+      - {eval_time: 24m, alertname: AgentRefused, exp_alerts: []}
+      - eval_time: 45m
+        alertname: AgentRefused
+        exp_alerts:
+          - exp_labels: {severity: warning, area: security}
+            exp_annotations:
+              summary: The gateway refused calls of an agent
+              description: 2 calls in 10 minutes. An agent wants something that its policy forbids.
+              runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#agentrefused
+
+  - name: a changed tool is an alert until it is approved, a missing one is not
+    interval: 30s
+    input_series:
+      - series: gateway_tools_not_approved{change="changed", pod="gateway-1"}
+        values: 0x20 1x20 0x20
+      - series: gateway_tools_not_approved{change="missing", pod="gateway-1"}
+        values: 2x60
+    alert_rule_test:
+      - {eval_time: 9m, alertname: ToolChanged, exp_alerts: []}
+      - eval_time: 12m
+        alertname: ToolChanged
+        exp_alerts:
+          - exp_labels: {severity: warning, area: security}
+            exp_annotations:
+              summary: A tool is not the one that you approved
+              description: 1 tools of the MCP server have another description or other arguments. Agents cannot use them.
+              runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#toolchanged
+      - {eval_time: 22m, alertname: ToolChanged, exp_alerts: []}
+
+  - name: four wrong passwords are no alert, five are, also on two pods
+    interval: 30s
+    input_series:
+      - series: gateway_oauth_rejections_total{reason="access_denied", pod="gateway-1"}
+        values: _x20 2x4 4x40
+      - series: gateway_oauth_rejections_total{reason="access_denied", pod="gateway-2"}
+        values: _x28 1x40
+      - series: gateway_oauth_rejections_total{reason="invalid_grant", pod="gateway-1"}
+        values: 0+5x80
+    alert_rule_test:
+      - {eval_time: 13m30s, alertname: SignInsRefused, exp_alerts: []}
+      - eval_time: 14m30s
+        alertname: SignInsRefused
+        exp_alerts:
+          - exp_labels: {severity: warning, area: security}
+            exp_annotations:
+              summary: Many sign-ins of approvers failed
+              description: 5 in 10 minutes. Somebody may be guessing a password.
+              runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#signinsrefused
+
+  - name: one failed audit record is enough
+    interval: 30s
+    input_series:
+      - series: gateway_audit_operations_total{operation="persist", outcome="error", pod="gateway-1"}
+        values: _x20 1x40
+      - series: gateway_audit_operations_total{operation="persist", outcome="success", pod="gateway-1"}
+        values: 0+3x60
+    alert_rule_test:
+      - {eval_time: 9m, alertname: AuditRecordFailed, exp_alerts: []}
+      - eval_time: 11m
+        alertname: AuditRecordFailed
+        exp_alerts:
+          - exp_labels: {severity: critical, area: security, operation: persist}
+            exp_annotations:
+              summary: The gateway could not write to the audit trail
+              description: The step "persist" failed.
+              runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#auditrecordfailed
+
+  - name: only pods that a policy kept from starting
+    interval: 30s
+    input_series:
+      - series: kyverno_image_validating_policy_results_total{policy_name="verify-origin-gateway", resource_namespace="apps", result="fail", policy_validation_mode="Deny", execution_cause="admission_request"}
+        values: _x20 1x40
+      # These are only reports.
+      - series: kyverno_validating_policy_results_total{policy_name="disallow-latest-tag", resource_namespace="apps", result="fail", policy_validation_mode="Audit", execution_cause="admission_request"}
+        values: _x20 1x40
+      - series: kyverno_validating_policy_results_total{policy_name="allowed-registries", resource_namespace="apps", result="fail", policy_validation_mode="Deny", execution_cause="background_scan"}
+        values: _x20 1x40
+      - series: kyverno_validating_policy_results_total{policy_name="allowed-registries", resource_namespace="apps", result="pass", policy_validation_mode="Deny", execution_cause="admission_request"}
+        values: 0+1x60
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: PodRefused
+        exp_alerts:
+          - exp_labels: {severity: warning, area: security, resource_namespace: apps, policy_name: verify-origin-gateway}
+            exp_annotations:
+              summary: A pod was not allowed to start
+              description: The policy verify-origin-gateway refused a pod in apps.
+              runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#podrefused
+
+  - name: a connection that a network policy blocked, but no other lost packets
+    interval: 30s
+    input_series:
+      - series: hubble_drop_total{reason="POLICY_DENIED", protocol="TCP", source_namespace="default", source_workload="attacker", destination_namespace="apps", destination_workload="mcp-upstream"}
+        values: _x20 3x40
+      - series: hubble_drop_total{reason="STALE_OR_UNROUTABLE_IP", protocol="TCP", source_namespace="apps", source_workload="gateway", destination_namespace="", destination_workload=""}
+        values: _x20 3x40
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: TrafficBlocked
+        exp_alerts:
+          - exp_labels: {severity: warning, area: security, source_namespace: default, source_workload: attacker, destination_namespace: apps, destination_workload: mcp-upstream}
+            exp_annotations:
+              summary: The network policies blocked a connection
+              description: From default/attacker to apps/mcp-upstream. Without a name, it is outside of the cluster.
+              runbook_url: https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#trafficblocked
+
+  - name: a source that is gone, down or broken
+    interval: 30s
+    input_series:
+      - {series: 'up{job="mcp-oauth21-security-gateway"}', values: 1x60}
+      - {series: 'up{job="kyverno-svc-metrics"}', values: 1x4 0x56}
+      - {series: 'up{job="falco-falcosidekick"}', values: 1x60}
+      - {series: 'kube_daemonset_status_number_unavailable{namespace="security", daemonset="falco"}', values: 0x4 1x56}
+    alert_rule_test:
+      - {eval_time: 8m, alertname: SecurityAlertsBlind, exp_alerts: []}
+      - eval_time: 13m
+        alertname: SecurityAlertsBlind
+        exp_alerts:
+          - exp_labels: {severity: critical, area: security, job: kyverno-svc-metrics}
+            exp_annotations:
+              summary: Some security alerts do not work
+              description: Prometheus gets no data from kyverno-svc-metrics.
+              runbook_url: &blind https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md#securityalertsblind
+          - exp_labels: {severity: critical, area: security, job: hubble-metrics}
+            exp_annotations:
+              summary: Some security alerts do not work
+              description: Prometheus gets no data from hubble-metrics.
+              runbook_url: *blind
+          - exp_labels: {severity: critical, area: security, namespace: security, daemonset: falco}
+            exp_annotations:
+              summary: Some security alerts do not work
+              description: Prometheus gets no data from falco.
+              runbook_url: *blind

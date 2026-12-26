@@ -184,7 +184,8 @@ done < <(find "${RAW_ROOTS[@]}" -type f \( -name '*.yaml' -o -name '*.yml' \) | 
 RAW_MANIFESTS+=(
   "${REPO_ROOT}/clusters/dev/bootstrap/root-application.yaml"
   "${REPO_ROOT}/clusters/local/network-policies.yaml"
-  "${REPO_ROOT}/clusters/local/network-policies/allow-apiserver.yaml"
+  "${REPO_ROOT}/clusters/local/network-policies/platform/allow-apiserver.yaml"
+  "${REPO_ROOT}/clusters/local/network-policies/observability/allow-apiserver.yaml"
 )
 
 echo "==> kubeconform: raw repository manifests (${#RAW_MANIFESTS[@]} files)"

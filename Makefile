@@ -14,7 +14,7 @@ TEARDOWN_SCRIPT ?= scripts/teardown.sh
 RENDER_GATEWAY_DIR ?= .ci/rendered/gateway
 GATEWAY_VERSION ?= $(shell sed -n 's/^ *targetRevision: \([0-9.]*\)$$/\1/p' clusters/dev/applications/55-gateway.yaml)
 
-.PHONY: fmt tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-render gateway-checkov yamllint k8s-lint gitops-bootstrap gitops-teardown actionlint validate-all local-up attack local-down
+.PHONY: fmt tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-render gateway-checkov yamllint k8s-lint alerts-test gitops-bootstrap gitops-teardown actionlint validate-all local-up attack local-down
 
 fmt:
 	$(TERRAFORM) fmt -recursive $(TF_DIR)
@@ -58,6 +58,9 @@ k8s-lint:
 	bash -n local/down.sh
 	bash $(K8S_VALIDATE_SCRIPT)
 
+alerts-test:
+	python3 scripts/test-alerts.py
+
 gitops-bootstrap:
 	bash $(GITOPS_BOOTSTRAP_SCRIPT)
 
@@ -79,4 +82,4 @@ local-down:
 actionlint:
 	$(ACTIONLINT) -color
 
-validate-all: tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-checkov yamllint k8s-lint actionlint
+validate-all: tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-checkov yamllint k8s-lint alerts-test actionlint

@@ -67,9 +67,9 @@ print(json.dumps({"spec": {"source": {
     "path": "clusters/local",
     "targetRevision": sys.argv[1],
     "kustomize": {"patches": [
-        revision("cilium|metrics-server|external-secrets|kyverno|workload-policies|falco|mcp-oauth21-security-gateway",
+        revision("cilium|metrics-server|external-secrets|kyverno|workload-policies|falco|mcp-oauth21-security-gateway|observability",
                  "/spec/sources/1/targetRevision"),
-        revision("namespaces|network-policies-.*|mcp-upstream", "/spec/source/targetRevision"),
+        revision("namespaces|network-policies-.*|mcp-upstream|observability-.*", "/spec/source/targetRevision"),
     ]},
 }}}))
 PY
@@ -120,6 +120,8 @@ spec:
           value: "$(random)"
         - key: eks-gitops-dev/gateway/approvers
           value: '[{"username":"platform-admin","password_hash":"${approver_hash}","agents":["support-triage"]}]'
+        - key: eks-gitops-dev/grafana/admin
+          value: '{"admin-user":"admin","admin-password":"$(random)"}'
 EOF
 }
 for _ in $(seq 1 90); do # until Argo CD has installed External Secrets

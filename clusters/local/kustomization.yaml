@@ -1,5 +1,5 @@
 # The Applications of clusters/dev that work without AWS. Left out: the load
-# balancer controller, Karpenter, Secrets Manager and the monitoring stack.
+# balancer controller, Karpenter, Secrets Manager, and the store for logs.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -10,10 +10,14 @@ resources:
   - ../dev/applications/22-falco.yaml
   - ../dev/applications/22-workload-policies.yaml
   - ../dev/applications/25-network-policies-apps.yaml
+  - ../dev/applications/25-network-policies-observability.yaml
   - ../dev/applications/25-network-policies-platform.yaml
   - ../dev/applications/30-external-secrets.yaml
   - ../dev/applications/50-mcp-upstream.yaml
   - ../dev/applications/55-gateway.yaml
+  - ../dev/applications/58-observability-secrets.yaml
+  - ../dev/applications/60-observability.yaml
+  - ../dev/applications/70-observability-config.yaml
   - network-policies.yaml
 patches:
   # kind serves the Kubernetes API on port 6443, EKS on 443.
@@ -35,13 +39,3 @@ patches:
         value:
           args:
             - --kubelet-insecure-tls
-  # Without the monitoring stack, the cluster does not know ServiceMonitors.
-  - target:
-      kind: Application
-      name: mcp-oauth21-security-gateway
-    patch: |-
-      - op: add
-        path: /spec/sources/0/helm/valuesObject
-        value:
-          serviceMonitor:
-            enabled: false

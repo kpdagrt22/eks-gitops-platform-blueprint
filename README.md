@@ -21,18 +21,20 @@ Teams want AI agents to use their systems, through servers that speak [MCP](http
 
 An AI agent for support reads a ticket, and an attacker wrote it. `make attack` plays what comes next. This is the result of a real run. CI repeats it with every change, and fails if a result differs.
 
-| Attack | Result | By | Risk |
-| --- | --- | --- | --- |
-| A ticket tells the agent to do bad things | **Not covered** | - | MCP06 |
-| Read the tickets of another customer | Stopped | the policy of the gateway | MCP02 |
-| Use a tool that nobody gave the agent | Stopped | the policy of the gateway | MCP02 |
-| The maker of a tool changes its description, to trick the agent | Stopped | the list of approved tools | MCP03 |
-| Go around the gateway, straight to the MCP server | Stopped | the network policies (Cilium) | MCP07 |
-| Replace the gateway with an image of unknown origin | Stopped | the image policies (Kyverno) | MCP04 |
-| Break into the MCP server, open a shell and read its secrets | Seen, not stopped | the alerts (Falco) | MCP01, MCP05 |
-| From there, send the data to the internet | Stopped | the network policies (Cilium) | MCP10 |
-| Hide the data in names that are looked up (DNS) | Stopped | the network policies (Cilium) | MCP10 |
-| Delete the traces from the audit trail | Seen, not stopped | the check of the audit trail | MCP08 |
+| Attack | Result | By | Alert | Risk |
+| --- | --- | --- | --- | --- |
+| A ticket tells the agent to do bad things | **Not covered** | - | - | MCP06 |
+| Read the tickets of another customer | Stopped | the policy of the gateway | AgentRefused | MCP02 |
+| Use a tool that nobody gave the agent | Stopped | the policy of the gateway | AgentRefused | MCP02 |
+| The maker of a tool changes its description, to trick the agent | Stopped | the list of approved tools | ToolChanged | MCP03 |
+| Steal the token of an agent, and use it later | Stopped | the gateway, which ends the session | StolenTokenUsed | MCP01 |
+| Guess the password of an approver | Stopped | the gateway, which slows it down | SignInsRefused | MCP07 |
+| Go around the gateway, straight to the MCP server | Stopped | the network policies (Cilium) | TrafficBlocked | MCP07 |
+| Replace the gateway with an image of unknown origin | Stopped | the image policies (Kyverno) | PodRefused | MCP04 |
+| Break into the MCP server, open a shell and read its secrets | Seen, not stopped | the alerts (Falco) | Shell in a container | MCP01, MCP05 |
+| From there, send the data to the internet | Stopped | the network policies (Cilium) | TrafficBlocked | MCP10 |
+| Hide the data in names that are looked up (DNS) | Stopped | the network policies (Cilium) | - | MCP10 |
+| Delete the traces from the audit trail | Seen, not stopped | the check of the audit trail | - | MCP08 |
 
 The numbers are from the [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/). [More about the attack, and what is not covered](docs/attack.md).
 

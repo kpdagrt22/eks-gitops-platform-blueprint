@@ -97,6 +97,9 @@ jobs:
           RENDER_GATEWAY_DIR: ${{ github.workspace }}/.ci/rendered/gateway
         run: bash scripts/validate-k8s.sh
 
+      - name: Test the alerts
+        run: python3 scripts/test-alerts.py
+
       - name: Run Checkov Kubernetes scan
         uses: bridgecrewio/checkov-action@172e92467db810283fc976574dcdd08a704bc432 # v12.3151.0
         with:
