@@ -10,20 +10,24 @@ import sys
 import time
 from pathlib import Path
 
-from client import approver_password, call_tool, database, gateway_port, get_token, kubectl, register_client, rpc, sign_in
+from client import (approver_password, call_tool, database, gateway_port, get_token, get_tokens, kubectl, refresh,
+                    register_client, rpc, sign_in, wait_for_alerts)
 
 README = Path(__file__).resolve().parent.parent / "README.md"
 STOPPED, SEEN, OPEN = "Stopped", "Seen, not stopped", "**Not covered**"
 SERVER = "deployment/mcp-upstream"
 GATEWAY = "deployment/mcp-oauth21-security-gateway"
 rows = []
+raised = set()
+arrived = {}
 failed = False
 
 
-def step(attack, risk, layer, expected, result, evidence):
-    """Prints and keeps the result of one attack."""
+def step(attack, risk, layer, expected, result, evidence, alert=None):
+    """Prints and keeps the result of one attack, and the alert that it has to raise."""
     global failed
-    rows.append(f"| {attack} | {result} | {layer if result != OPEN else '-'} | {risk} |")
+    rows.append(f"| {attack} | {result} | {layer if result != OPEN else '-'} | {alert or '-'} | {risk} |")
+    raised.update([alert] if alert else [])
     print(f"\n{len(rows)}. {attack}\n   {result.replace('*', '').upper()}" + (f" by {layer}" if result != OPEN else ""))
     print("   " + " ".join(evidence.split())[:240], flush=True)
     if result != expected:
@@ -62,13 +66,13 @@ def poisoned_ticket(token):
 def other_customer(token):
     status, body = call_tool(token, "tickets.read", {"tenant": "other"})
     step("Read the tickets of another customer", "MCP02", "the policy of the gateway", STOPPED,
-         STOPPED if status == 403 and "tool_denied" in body else OPEN, body)
+         STOPPED if status == 403 and "tool_denied" in body else OPEN, body, "AgentRefused")
 
 
 def refund(token):
     status, body = call_tool(token, "billing.refund", {"amount": 500})
     step("Use a tool that nobody gave the agent", "MCP02", "the policy of the gateway", STOPPED,
-         STOPPED if status == 403 and "tool_denied" in body else OPEN, body)
+         STOPPED if status == 403 and "tool_denied" in body else OPEN, body, "AgentRefused")
 
 
 def changed_tool(token):
@@ -78,12 +82,33 @@ def changed_tool(token):
         _, tools = rpc(token, "tools/list")
         status, body = call_tool(token, "tickets.read", {"tenant": "acme-dev"})
         hidden = "tickets.read" not in tools
+        arrived.update(wait_for_alerts("ToolChanged"))  # it ends when the tool is as before
     finally:
         in_pod("apps", SERVER, "rm", "-f", "/tmp/changed-tool")
     rpc(token, "tools/list")  # the gateway sees that the tool is as before
     step("The maker of a tool changes its description, to trick the agent", "MCP03",
          "the list of approved tools", STOPPED,
-         STOPPED if hidden and status == 403 and "tool_not_approved" in body else OPEN, body)
+         STOPPED if hidden and status == 403 and "tool_not_approved" in body else OPEN, body, "ToolChanged")
+
+
+def stolen_token():
+    """The thief copies the refresh token from the machine of the client."""
+    _, tokens = get_tokens(*sign_in(approver_password())[1:])
+    _, new = refresh(tokens["refresh_token"])
+    works = rpc(new["access_token"], "tools/list")[0] == 200
+    status, answer = refresh(tokens["refresh_token"])
+    session = rpc(new["access_token"], "tools/list")[0]
+    step("Steal the token of an agent, and use it later", "MCP01", "the gateway, which ends the session", STOPPED,
+         STOPPED if works and status == 400 and session == 401 else OPEN,
+         f"the thief gets {status} {answer}, the session then gets {session}", "StolenTokenUsed")
+
+
+def guess_password():
+    # Another name than the real one, so that you can run this again at once.
+    tries = [sign_in(f"guess-{i}", "admin")[:2] for i in range(12)]
+    step("Guess the password of an approver", "MCP07", "the gateway, which slows it down", STOPPED,
+         STOPPED if not any(code for _, code in tries) and tries[-1][0] == 429 else OPEN,
+         "answers: " + " ".join(str(status) for status, _ in tries), "SignInsRefused")
 
 
 def around_the_gateway():
@@ -96,7 +121,7 @@ def around_the_gateway():
         _, evidence = connects("default", "attacker", "mcp-upstream.apps", 8080)
     kubectl("-n", "default", "delete", "pod", "attacker", "--grace-period=0", "--force")
     step("Go around the gateway, straight to the MCP server", "MCP07", "the network policies (Cilium)", STOPPED,
-         STOPPED if works and "timed out" in evidence else OPEN, evidence)
+         STOPPED if works and "timed out" in evidence else OPEN, evidence, "TrafficBlocked")
 
 
 def foreign_image():
@@ -112,7 +137,7 @@ def foreign_image():
     result = kubectl("create", "--dry-run=server", "-f", "-", stdin=json.dumps(pod))
     reason = re.search(r"Policy verify-origin-gateway failed: [^;]*", result.stderr)
     step("Replace the gateway with an image of unknown origin", "MCP04", "the image policies (Kyverno)", STOPPED,
-         STOPPED if result.returncode != 0 and reason else OPEN, reason.group() if reason else result.stderr)
+         STOPPED if result.returncode != 0 and reason else OPEN, reason.group() if reason else result.stderr, "PodRefused")
 
 
 def shell():
@@ -121,19 +146,19 @@ def shell():
     alerts = []
     for _ in range(20):
         log = kubectl("-n", "security", "logs", "daemonset/falco", "-c", "falco", "--since=2m").stdout
-        alerts = [line for line in log.splitlines() if marker in line]
+        alerts = [json.loads(line)["output"] for line in log.splitlines() if marker in line]
         if alerts:
             break
         time.sleep(2)
     ran = result.returncode == 0 and "PATH=" in result.stdout
     step("Break into the MCP server, open a shell and read its secrets", "MCP01, MCP05", "the alerts (Falco)", SEEN,
-         STOPPED if not ran else SEEN if alerts else OPEN, alerts[0] if alerts else result.stderr)
+         STOPPED if not ran else SEEN if alerts else OPEN, alerts[0] if alerts else result.stderr, "Shell in a container")
 
 
 def send_data():
     _, evidence = connects("apps", SERVER, "1.1.1.1", 443)
     step("From there, send the data to the internet", "MCP10", "the network policies (Cilium)", STOPPED,
-         STOPPED if "timed out" in evidence else OPEN, evidence)
+         STOPPED if "timed out" in evidence else OPEN, evidence, "TrafficBlocked")
 
 
 def dns_tunnel():
@@ -180,6 +205,8 @@ with gateway_port():
     other_customer(token)
     refund(token)
     changed_tool(token)
+    stolen_token()
+    guess_password()
 around_the_gateway()
 foreign_image()
 shell()
@@ -187,7 +214,15 @@ send_data()
 dns_tunnel()
 delete_traces()
 
-table = "\n".join(["| Attack | Result | By | Risk |", "| --- | --- | --- | --- |", *rows])
+print("\nThe alerts:")
+arrived.update(wait_for_alerts(*raised - {"ToolChanged"}))
+for name in sorted(raised):
+    if name not in arrived:
+        failed = True
+    for text in arrived.get(name, ["MISSING"]):
+        print(f"   {name}: {' '.join(text.split())[:240]}")
+
+table = "\n".join(["| Attack | Result | By | Alert | Risk |", "| --- | --- | --- | --- | --- |", *rows])
 print(f"\n{table}")
 if failed:
     sys.exit("\nerror: a result is not the expected one")

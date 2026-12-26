@@ -8,6 +8,7 @@ import os
 import secrets
 import subprocess
 import sys
+import time
 from pathlib import Path
 from urllib import error, parse, request
 
@@ -35,16 +36,46 @@ def database(sql):
 
 
 @contextlib.contextmanager
-def gateway_port():
-    """Makes the gateway reachable on this machine."""
-    forward = subprocess.Popen(
-        ["kubectl", "-n", "apps", "port-forward", "service/mcp-oauth21-security-gateway", "18080:8080"],
-        stdout=subprocess.PIPE, text=True)
+def port(namespace, service, ports):
+    """Makes a service reachable on this machine."""
+    forward = subprocess.Popen(["kubectl", "-n", namespace, "port-forward", f"service/{service}", ports],
+                               stdout=subprocess.PIPE, text=True)
     try:
         forward.stdout.readline()  # it is ready when it prints the first line
         yield
     finally:
         forward.terminate()
+
+
+def gateway_port():
+    return port("apps", "mcp-oauth21-security-gateway", "18080:8080")
+
+
+def get_json(url, user=None):
+    req = request.Request(url)
+    if user:
+        req.add_header("Authorization", "Basic " + base64.b64encode(":".join(user).encode()).decode())
+    with request.urlopen(req, timeout=15) as response:
+        return json.load(response)
+
+
+def alerts():
+    """The security alerts that Alertmanager has right now, from Prometheus and Falco:
+    the descriptions by name."""
+    with port("observability", "kube-prometheus-stack-alertmanager", "19093:9093"):
+        active = get_json("http://127.0.0.1:19093/api/v2/alerts?" + parse.urlencode({"filter": 'area="security"'}))
+    found = {}
+    for alert in active:
+        found.setdefault(alert["labels"]["alertname"], []).append(alert["annotations"]["description"])
+    return found
+
+
+def wait_for_alerts(*names, seconds=150):
+    """Returns the alerts, as soon as these are among them or the time is over."""
+    end = time.monotonic() + seconds
+    while not set(names) <= set(active := alerts()) and time.monotonic() < end:
+        time.sleep(5)
+    return active
 
 
 class NoRedirect(request.HTTPRedirectHandler):
@@ -74,27 +105,42 @@ def register_client():
       ON CONFLICT DO NOTHING;""")
 
 
+def secret(namespace, name):
+    data = json.loads(kubectl("-n", namespace, "get", "secret", name, "-o", "json").stdout)["data"]
+    return {key: base64.b64decode(value).decode() for key, value in data.items()}
+
+
 def approver_password():
-    secret = json.loads(kubectl("-n", "default", "get", "secret", "gateway-approver", "-o", "json").stdout)
-    return base64.b64decode(secret["data"]["password"]).decode()
+    return secret("default", "gateway-approver")["password"]
 
 
-def sign_in(password):
+def sign_in(password, username="platform-admin"):
     verifier = secrets.token_urlsafe(32)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     status, target = send("/oauth/authorize", {
-        "username": "platform-admin", "password": password, "decision": "approve",
+        "username": username, "password": password, "decision": "approve",
         "response_type": "code", "client_id": CLIENT, "redirect_uri": CALLBACK,
         "code_challenge": challenge, "code_challenge_method": "S256", "resource": AUDIENCE})
     code = parse.parse_qs(parse.urlparse(target).query).get("code", [""])[0] if status in (302, 303) else ""
     return status, code, verifier
 
 
-def get_token(code, verifier):
+def get_tokens(code, verifier):
+    """Returns the status, and the answer with both tokens."""
     status, body = send("/oauth/token", {
         "grant_type": "authorization_code", "code": code, "redirect_uri": CALLBACK,
         "client_id": CLIENT, "code_verifier": verifier, "resource": AUDIENCE})
-    return status, json.loads(body).get("access_token", "") if status == 200 else ""
+    return status, json.loads(body)
+
+
+def get_token(code, verifier):
+    status, answer = get_tokens(code, verifier)
+    return status, answer.get("access_token", "")
+
+
+def refresh(refresh_token):
+    status, body = send("/oauth/token", {"grant_type": "refresh_token", "refresh_token": refresh_token, "client_id": CLIENT})
+    return status, json.loads(body)
 
 
 def rpc(token, method, params=None):

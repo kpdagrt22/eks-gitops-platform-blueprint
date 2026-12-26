@@ -29,6 +29,16 @@ spec:
     - to:
         - namespaceSelector:
             matchLabels:
+              kubernetes.io/metadata.name: security
+      ports:
+        # Kyverno and Falcosidekick
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 2801
+    - to:
+        - namespaceSelector:
+            matchLabels:
               kubernetes.io/metadata.name: kube-system
       ports:
         - protocol: TCP

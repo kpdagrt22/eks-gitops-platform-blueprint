@@ -1,0 +1,739 @@
+# The numbers behind the alerts in docs/alerts.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-security
+  namespace: observability
+  labels:
+    app.kubernetes.io/part-of: eks-gitops-platform-blueprint
+    grafana_dashboard: "1"
+  annotations:
+    grafana_folder: "MCP Gateway"
+data:
+  security.json: |-
+    {
+      "title": "Security",
+      "uid": "security",
+      "description": "What docs/alerts.md explains, as numbers.",
+      "tags": [
+        "security"
+      ],
+      "editable": true,
+      "schemaVersion": 39,
+      "version": 1,
+      "id": null,
+      "refresh": "30s",
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
+      "timezone": "utc",
+      "links": [
+        {
+          "title": "What each alert means",
+          "type": "link",
+          "url": "https://github.com/kpdagrt22/eks-gitops-platform-blueprint/blob/main/docs/alerts.md",
+          "targetBlank": true
+        }
+      ],
+      "templating": {
+        "list": [
+          {
+            "name": "DS_PROMETHEUS",
+            "label": "Prometheus",
+            "type": "datasource",
+            "query": "prometheus",
+            "current": {},
+            "hide": 0,
+            "includeAll": false,
+            "multi": false,
+            "options": [],
+            "refresh": 1,
+            "regex": "",
+            "skipUrlSync": false
+          }
+        ]
+      },
+      "panels": [
+        {
+          "id": 1,
+          "title": "Stolen tokens used",
+          "type": "stat",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 0,
+            "y": 0
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "round(sum(((gateway_oauth_events_total{event=\"refresh_reuse_detected\"} unless gateway_oauth_events_total{event=\"refresh_reuse_detected\"} offset $__range) or increase(gateway_oauth_events_total{event=\"refresh_reuse_detected\"}[$__range])))) or vector(0)",
+              "instant": true
+            }
+          ],
+          "description": "A refresh token was used a second time.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 2,
+          "title": "Refused calls of agents",
+          "type": "stat",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 6,
+            "y": 0
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "round(sum(((gateway_mcp_decisions_total{decision=\"deny\"} unless gateway_mcp_decisions_total{decision=\"deny\"} offset $__range) or increase(gateway_mcp_decisions_total{decision=\"deny\"}[$__range])))) or vector(0)",
+              "instant": true
+            }
+          ],
+          "description": "The policy forbids them, or the tool is not approved.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 3,
+          "title": "Failed sign-ins of approvers",
+          "type": "stat",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 12,
+            "y": 0
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "round(sum(((gateway_oauth_rejections_total{reason=\"access_denied\"} unless gateway_oauth_rejections_total{reason=\"access_denied\"} offset $__range) or increase(gateway_oauth_rejections_total{reason=\"access_denied\"}[$__range])))) or vector(0)",
+              "instant": true
+            }
+          ],
+          "description": "Wrong passwords, and approvals that somebody refused.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 4,
+          "title": "Changed tools right now",
+          "type": "stat",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 18,
+            "y": 0
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "max(gateway_tools_not_approved{change=\"changed\"}) or vector(0)",
+              "instant": true
+            }
+          ],
+          "description": "Tools that are not the approved ones.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 5,
+          "title": "Alerts from Falco",
+          "type": "stat",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 0,
+            "y": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "round(sum(((falcosecurity_falcosidekick_falco_events_total unless falcosecurity_falcosidekick_falco_events_total offset $__range) or increase(falcosecurity_falcosidekick_falco_events_total[$__range])))) or vector(0)",
+              "instant": true
+            }
+          ],
+          "description": "For example a shell in a container.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 6,
+          "title": "Refused pods",
+          "type": "stat",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 6,
+            "y": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "round(sum((({__name__=~\"kyverno_(image_)?validating_policy_results_total\", result=\"fail\", policy_validation_mode=\"Deny\", execution_cause=\"admission_request\"} unless {__name__=~\"kyverno_(image_)?validating_policy_results_total\", result=\"fail\", policy_validation_mode=\"Deny\", execution_cause=\"admission_request\"} offset $__range) or increase({__name__=~\"kyverno_(image_)?validating_policy_results_total\", result=\"fail\", policy_validation_mode=\"Deny\", execution_cause=\"admission_request\"}[$__range])))) or vector(0)",
+              "instant": true
+            }
+          ],
+          "description": "Policies of Kyverno kept them from starting.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 7,
+          "title": "Blocked packets",
+          "type": "stat",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 12,
+            "y": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "round(sum(((hubble_drop_total{reason=\"POLICY_DENIED\"} unless hubble_drop_total{reason=\"POLICY_DENIED\"} offset $__range) or increase(hubble_drop_total{reason=\"POLICY_DENIED\"}[$__range])))) or vector(0)",
+              "instant": true
+            }
+          ],
+          "description": "The network policies do not allow the connection. One attempt can be several packets.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 8,
+          "title": "Failed audit records",
+          "type": "stat",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 18,
+            "y": 4
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "round(sum(((gateway_audit_operations_total{outcome=\"error\"} unless gateway_audit_operations_total{outcome=\"error\"} offset $__range) or increase(gateway_audit_operations_total{outcome=\"error\"}[$__range])))) or vector(0)",
+              "instant": true
+            }
+          ],
+          "description": "The gateway could not encrypt or save a record.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 9,
+          "title": "Alerts now",
+          "type": "table",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 24,
+            "x": 0,
+            "y": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "ALERTS{area=\"security\", alertstate=\"firing\"}",
+              "instant": true,
+              "format": "table"
+            }
+          ],
+          "description": "Alerts of Prometheus. Those of Falco are in the panel below, and in Alertmanager.",
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "None"
+            },
+            "overrides": []
+          },
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "Value": true,
+                  "__name__": true,
+                  "alertstate": true,
+                  "area": true
+                },
+                "indexByName": {
+                  "alertname": 0,
+                  "severity": 1
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": 10,
+          "title": "Calls that did not go through",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 15
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "round(sum by (decision) (((gateway_mcp_decisions_total{decision!=\"allow\"} unless gateway_mcp_decisions_total{decision!=\"allow\"} offset $__rate_interval) or increase(gateway_mcp_decisions_total{decision!=\"allow\"}[$__rate_interval])))) > 0",
+              "legendFormat": "{{decision}}"
+            }
+          ],
+          "description": "By reason.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "min": 0,
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "stacking": {
+                  "mode": "normal"
+                }
+              }
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 11,
+          "title": "Falco",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 15
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "round(sum by (rule) (((falcosecurity_falcosidekick_falco_events_total unless falcosecurity_falcosidekick_falco_events_total offset $__rate_interval) or increase(falcosecurity_falcosidekick_falco_events_total[$__rate_interval])))) > 0",
+              "legendFormat": "{{rule}}"
+            }
+          ],
+          "description": "By rule.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "min": 0,
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "stacking": {
+                  "mode": "normal"
+                }
+              }
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 12,
+          "title": "Refused pods by policy",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 23
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "round(sum by (resource_namespace, policy_name) ((({__name__=~\"kyverno_(image_)?validating_policy_results_total\", result=\"fail\", policy_validation_mode=\"Deny\", execution_cause=\"admission_request\"} unless {__name__=~\"kyverno_(image_)?validating_policy_results_total\", result=\"fail\", policy_validation_mode=\"Deny\", execution_cause=\"admission_request\"} offset $__rate_interval) or increase({__name__=~\"kyverno_(image_)?validating_policy_results_total\", result=\"fail\", policy_validation_mode=\"Deny\", execution_cause=\"admission_request\"}[$__rate_interval])))) > 0",
+              "legendFormat": "{{resource_namespace}}: {{policy_name}}"
+            }
+          ],
+          "description": "By namespace and policy.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "min": 0,
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "stacking": {
+                  "mode": "normal"
+                }
+              }
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 13,
+          "title": "Blocked connections",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 23
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "round(sum by (source_namespace, source_workload, destination_namespace, destination_workload) (((hubble_drop_total{reason=\"POLICY_DENIED\"} unless hubble_drop_total{reason=\"POLICY_DENIED\"} offset $__rate_interval) or increase(hubble_drop_total{reason=\"POLICY_DENIED\"}[$__rate_interval])))) > 0",
+              "legendFormat": "{{source_namespace}}/{{source_workload}} to {{destination_namespace}}/{{destination_workload}}"
+            }
+          ],
+          "description": "Packets, by the two sides. Without a name, it is outside of the cluster.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "min": 0,
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "stacking": {
+                  "mode": "normal"
+                }
+              }
+            },
+            "overrides": []
+          }
+        }
+      ]
+    }

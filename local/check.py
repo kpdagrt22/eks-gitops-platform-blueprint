@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Checks the platform from local/up.sh: signs in to the gateway, makes one tool
 call that the policy allows and two that it refuses, tries to get around the network
-policies and to start bad images, and checks that a shell raises an alert."""
+policies and to start bad images. Then it checks that each of these raised its alert,
+and that there was none before."""
 import datetime
 import json
 import re
 import sys
 import time
+from pathlib import Path
+from urllib import error, parse
 
-from client import approver_password, call_tool, gateway_port, get_token, kubectl, register_client, run, sign_in
+from client import (alerts, approver_password, call_tool, gateway_port, get_json, get_token, kubectl, port,
+                    register_client, secret, sign_in, wait_for_alerts)
 
 failed = False
 
@@ -17,6 +21,74 @@ def check(description, ok, detail=""):
     global failed
     failed = failed or not ok
     print(f"{'PASS' if ok else 'FAIL'}  {description}" + ("" if ok else f": {detail}"), flush=True)
+
+
+PROMETHEUS = "http://127.0.0.1:19090/api/v1/query?"
+CONFIG = Path(__file__).resolve().parent.parent / "platform/observability/config"
+# The ones that the alert SecurityAlertsBlind waits for.
+SOURCES = set(re.findall(r'absent\(up\{job="([^"]+)"', (CONFIG / "prometheus-rules-security.yaml").read_text(encoding="utf-8")))
+
+
+def query(expression):
+    """Asks Prometheus. Returns the series, or an error as text."""
+    try:
+        return get_json(PROMETHEUS + parse.urlencode({"query": expression}))["data"]["result"]
+    except error.HTTPError as e:
+        return e.read().decode()
+
+
+def check_monitoring():
+    """Before the first attack: Prometheus sees everything, and there is no alert."""
+    missing = SOURCES
+    with port("observability", "kube-prometheus-stack-prometheus", "19090:9090"):
+        for _ in range(30):
+            missing = SOURCES - {series["metric"]["job"] for series in query("up == 1")}
+            if not missing:
+                break
+            time.sleep(5)
+        down = [series["metric"] for series in query("up == 0")]
+    check("Prometheus reads the metrics of the gateway, Kyverno, Cilium and Falco", len(SOURCES) == 4 and not missing,
+          f"{missing}; down: {down}")
+    time.sleep(60)  # each source again, and then the alerts
+    active = alerts()
+    check("a quiet platform raises no security alert", not active, active)
+
+
+def check_security_alerts():
+    expected = {"AgentRefused", "TrafficBlocked", "PodRefused", "Shell in a container"}
+    active = wait_for_alerts(*expected)
+    for name in sorted(expected):
+        check(f"the alert {name!r} has arrived", name in active, active)
+    others = {name: texts for name, texts in active.items() if name not in expected}
+    check("there is no other security alert", not others, others)
+
+
+def empty_panels(dashboard):
+    """The panels without data, and what Prometheus answered."""
+    empty = {}
+    for panel in dashboard["panels"]:
+        for target in panel.get("targets", []):
+            result = query(target["expr"].replace("$__range", "10m").replace("$__rate_interval", "10m"))
+            if not result or isinstance(result, str):
+                empty[panel["title"]] = result
+    return empty
+
+
+def check_dashboards():
+    admin = secret("observability", "grafana-admin")
+    with port("observability", "kube-prometheus-stack-grafana", "13000:80"):
+        found = get_json("http://127.0.0.1:13000/api/search?type=dash-db", (admin["admin-user"], admin["admin-password"]))
+    with port("observability", "kube-prometheus-stack-prometheus", "19090:9090"):
+        for file in sorted(CONFIG.glob("grafana-dashboard-*.yaml")):
+            text = file.read_text(encoding="utf-8")
+            dashboard = json.loads(text[text.index("json: |-") + len("json: |-"):])
+            name = dashboard["title"]
+            check(f"Grafana has the dashboard {name!r}", dashboard["uid"] in {d["uid"] for d in found}, [d["uid"] for d in found])
+            # A panel with a rate needs two scrapes after the first event.
+            end = time.monotonic() + 150
+            while (empty := empty_panels(dashboard)) and time.monotonic() < end:
+                time.sleep(10)
+            check("each panel of it shows something", not empty, empty)
 
 
 def check_gateway():
@@ -79,7 +151,7 @@ def check_images():
             "securityContext": {"runAsNonRoot": True, "runAsUser": 65532, "seccompProfile": {"type": "RuntimeDefault"}},
             "containers": [{"name": "app", "image": image, "securityContext": {
                 "allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}}}]}}
-        result = run("kubectl", "create", "--dry-run=server", "-f", "-", stdin=json.dumps(pod))
+        result = kubectl("create", "--dry-run=server", "-f", "-", stdin=json.dumps(pod))
         if result.returncode == 0:
             return "nothing"
         policy = re.search(r"Policy (\S+) failed", result.stderr)
@@ -142,11 +214,14 @@ def check_metrics():
     check("metrics-server reads new metrics from the nodes", False, detail[:300])
 
 
+check_waves()
+check_monitoring()
 with gateway_port():
-    check_waves()
     check_gateway()
 check_network()
 check_images()
 check_alerts()
+check_security_alerts()
+check_dashboards()
 check_metrics()
 sys.exit(failed)

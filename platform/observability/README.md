@@ -1,9 +1,13 @@
 # Observability Stack (`observability` namespace)
 
 Monitoring and logs for the gateway and the platform, with small settings for a
-lab. It only runs on EKS, not in the local cluster, and so it is only checked
-against its schemas. Argo CD installs everything from this repository, and no
-secret is in Git.
+lab. Argo CD installs everything from this repository, and no secret is in Git.
+
+**What an alert means and what to do:** [docs/alerts.md](../../docs/alerts.md).
+
+Prometheus, Alertmanager and Grafana also run in the local cluster, where CI
+checks that the alerts arrive. Loki and Alloy only run on EKS, and are only
+checked against their schemas.
 
 ## Components
 
@@ -12,7 +16,7 @@ secret is in Git.
 | kube-prometheus-stack | chart `96.9.1` (`v0.96.0`), Prometheus `v3.17.0-distroless`, Grafana `15.5.0` | `observability` (`clusters/dev/applications/60-observability.yaml`) | `0` | CRDs, Operator, Prometheus, Alertmanager, Grafana, kube-state-metrics; node-exporter and EKS-managed control-plane scrape targets disabled |
 | Loki | chart `7.7.0`, image `3.6.20` (`loki.image.tag` explicitly overridden) | `loki` (`65-loki.yaml`) | `5` | Single-binary, filesystem TSDB schema v13, 168h retention, `emptyDir` `/var/loki` |
 | Grafana Alloy | chart `1.17.0` (`v1.23.0`) | `alloy` (`66-alloy.yaml`) | `10` | Single-replica Deployment; API-based pod log collection (no root/hostPath) |
-| Gateway dashboard / rules / ServiceMonitors | Raw manifests | `observability-config` (`70-observability-config.yaml`) | `10` | Grafana dashboard ConfigMap, PrometheusRule, Cilium/Hubble/Karpenter ServiceMonitors |
+| Dashboards / rules / ServiceMonitors | Raw manifests | `observability-config` (`70-observability-config.yaml`) | `10` | Dashboards "Security" and "MCP OAuth 2.1 Security Gateway", alerts, ServiceMonitors for Cilium, Hubble, Kyverno, Falcosidekick and Karpenter |
 | Grafana admin ExternalSecret | Raw manifest | `observability-secrets` (`58-observability-secrets.yaml`) | `-2` | Syncs `eks-gitops-dev/grafana/admin` into Secret `grafana-admin` |
 
 Promtail is intentionally **not used**: Helm chart `6.17.1` is marked deprecated
@@ -43,14 +47,18 @@ and the upstream project is retired; Alloy is the supported replacement.
 - `config/grafana-dashboard-gateway.yaml` — ConfigMap labeled
   `grafana_dashboard: "1"`; Grafana's dashboard sidecar loads it from any
   namespace. The JSON dashboard charts all six gateway metric families.
-- `config/prometheus-rules-gateway.yaml` — alerts for p95 latency, 5xx ratio,
-  OAuth rejection spike, MCP deny/rate-limit spike, and audit encrypt/persist
-  errors.
+- `config/grafana-dashboard-security.yaml` — the numbers behind the security
+  alerts, from all four layers.
+- `config/prometheus-rules-gateway.yaml` — alerts for p95 latency and 5xx ratio.
+- `config/prometheus-rules-security.yaml` — [alerts for security events](../../docs/alerts.md).
+  `tests/security-alerts.yaml` has their tests, and `make alerts-test` runs them.
 - `config/servicemonitor-cilium-agent.yaml`,
   `config/servicemonitor-cilium-operator.yaml`,
   `config/servicemonitor-hubble.yaml`,
   `config/servicemonitor-karpenter.yaml` — raw `monitoring.coreos.com/v1`
   ServiceMonitors selecting Services in `kube-system`.
+- `config/servicemonitor-kyverno.yaml`,
+  `config/servicemonitor-falcosidekick.yaml` — the same for `security`.
 
 ## Gateway Metrics and Alerts
 
@@ -61,10 +69,11 @@ ServiceMonitor `apps/mcp-oauth21-security-gateway` scrapes `:9090/metrics` every
 | --- | --- | --- |
 | `gateway_http_requests_total` | HTTP requests by route/status class | `MCPGatewayHigh5xxRate` (>5% for 5m) |
 | `gateway_http_request_duration_seconds_bucket` | Latency p50/p95/p99 | `MCPGatewayHighP95Latency` (>1.5s for 10m) |
-| `gateway_oauth_events_total` | OAuth events | — |
-| `gateway_oauth_rejections_total` | Rejections by reason | `MCPGatewayOAuthRejectionSpike` (>1/s for 5m) |
-| `gateway_mcp_decisions_total` | MCP decisions | `MCPGatewayDeniedToolSpike` (deny/method_denied/rate_limited >0.5/s for 5m) |
-| `gateway_audit_operations_total` | Audit encrypt/persist | `MCPGatewayAuditError` (any error for 5m) |
+| `gateway_oauth_events_total` | OAuth events | `StolenTokenUsed` |
+| `gateway_oauth_rejections_total` | Rejections by reason | `SignInsRefused` |
+| `gateway_mcp_decisions_total` | MCP decisions | `AgentRefused` |
+| `gateway_audit_operations_total` | Audit encrypt/persist | `AuditRecordFailed` |
+| `gateway_tools_not_approved` | Changed tools right now | `ToolChanged` |
 
 Alertmanager runs with a `null` receiver in the lab so alert state is visible and
 rule evaluation is testable without shipping credentials to Slack/PagerDuty.

@@ -8,7 +8,7 @@ No filter finds every text like this. So the question is what the agent, and the
 
 ## Play it yourself
 
-It takes about ten minutes and needs no AWS account, see [Try it](../README.md#try-it):
+It takes about 15 minutes and needs no AWS account, see [Try it](../README.md#try-it):
 
 ```bash
 make local-up
@@ -16,7 +16,7 @@ make attack
 make local-down
 ```
 
-[`local/attack.py`](../local/attack.py) does each attack for real, and shows the answer it got. It is not a language model that is tricked: the script does what a tricked agent would do. CI runs it with every change, and fails if a result differs from the table.
+[`local/attack.py`](../local/attack.py) does each attack for real, and shows the answer it got. It is not a language model that is tricked: the script does what a tricked agent would do. CI runs it with every change, and fails if a result differs from the table, or if one of its alerts does not arrive. [What the alerts mean](alerts.md), and what to do then.
 
 ## What is not covered, and why
 
