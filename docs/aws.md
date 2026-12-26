@@ -45,10 +45,10 @@ The gateway chart names the image of its release by digest. Create a repository 
 
 ```bash
 image=ghcr.io/kpdagrt22/mcp-oauth21-security-gateway
-digest=sha256:fdf97608750dc7386cc832a7b38473f2bff32614b45a0fe633ecfa110baa7dcf
+digest=sha256:0db281a8ecc25606dfc4e34c6ae9537d3b08f321484fbb5a0e55e87c348d0931
 gh attestation verify "oci://${image}@${digest}" -R kpdagrt22/mcp-oauth21-security-gateway
 docker buildx imagetools create \
-  --tag <your-ecr-registry>/mcp-oauth21-security-gateway:0.3.0 "${image}@${digest}"
+  --tag <your-ecr-registry>/mcp-oauth21-security-gateway:0.4.0 "${image}@${digest}"
 ```
 
 The copy keeps the digest. Set `image.repository` in [`apps/gateway/values.yaml`](../apps/gateway/values.yaml), and add the new name to the policies in [`platform/workload-policies/values.yaml`](../platform/workload-policies/values.yaml).

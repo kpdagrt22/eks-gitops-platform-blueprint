@@ -33,7 +33,7 @@ Argo CD / Helm / Terraform available locally.
 | `0` | `observability` | kube-prometheus-stack `96.9.1` (CRDs, Operator, Prometheus, Alertmanager, Grafana, KSM) |
 | `5` | `loki` | Loki `7.7.0` single-binary (`loki.image.tag: 3.6.20`) |
 | `10` | `alloy`, `observability-config`, `mcp-upstream` | Alloy `1.17.0` API-based log shipping; PrometheusRule, Grafana dashboard ConfigMap, Cilium/Hubble/Karpenter ServiceMonitors; the stand-in for an MCP server |
-| `15` | `mcp-oauth21-security-gateway` | The [published chart](https://github.com/kpdagrt22/mcp-oauth21-security-gateway/tree/main/deploy/helm/mcp-oauth21-security-gateway) of the gateway `0.3.0` with the settings in [`apps/gateway`](../../apps/gateway/) |
+| `15` | `mcp-oauth21-security-gateway` | The [published chart](https://github.com/kpdagrt22/mcp-oauth21-security-gateway/tree/main/deploy/helm/mcp-oauth21-security-gateway) of the gateway `0.4.0` with the settings in [`apps/gateway`](../../apps/gateway/) |
 
 All Applications use automated sync with `prune: true`, `selfHeal: true`,
 `ServerSideApply=true`, and `ApplyOutOfSyncOnly=true`. Chart values are sourced

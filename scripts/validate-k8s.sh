@@ -110,7 +110,7 @@ CHARTS=(
   "falco|falco|falco|https://falcosecurity.github.io/charts|9.2.2|security|platform/falco/values.yaml|customRules.rules\\.yaml=${HARDENING}/falco-rules/rules.yaml"
   "workload-policies|workload-policies|workload-policies|local|0.1.0|security|platform/workload-policies/values.yaml"
   "argocd|argocd|argo-cd|https://argoproj.github.io/argo-helm|10.20.12|argocd|clusters/dev/bootstrap/argocd-values.yaml"
-  "mcp-oauth21-security-gateway|mcp-oauth21-security-gateway|mcp-oauth21-security-gateway|oci://ghcr.io/kpdagrt22/charts/mcp-oauth21-security-gateway|0.3.0|apps|apps/gateway/values.yaml|policy=${REPO_ROOT}/apps/gateway/policy.json,approvedTools=${REPO_ROOT}/apps/gateway/tools.json"
+  "mcp-oauth21-security-gateway|mcp-oauth21-security-gateway|mcp-oauth21-security-gateway|oci://ghcr.io/kpdagrt22/charts/mcp-oauth21-security-gateway|0.4.0|apps|apps/gateway/values.yaml|policy=${REPO_ROOT}/apps/gateway/policy.json,approvedTools=${REPO_ROOT}/apps/gateway/tools.json"
   "kube-prometheus-stack|kube-prometheus-stack|kube-prometheus-stack|https://prometheus-community.github.io/helm-charts|96.9.1|observability|platform/observability/kube-prometheus-stack/values.yaml"
   "loki|loki|loki|https://grafana.github.io/helm-charts|7.7.0|observability|platform/observability/loki/values.yaml"
   "alloy|alloy|alloy|https://grafana.github.io/helm-charts|1.17.0|observability|platform/observability/alloy/values.yaml"

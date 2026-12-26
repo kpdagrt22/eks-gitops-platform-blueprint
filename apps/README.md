@@ -18,7 +18,7 @@ Everything here runs in the namespace `apps`.
    ```bash
    kubectl -n apps port-forward service/my-mcp-server 8080:8080 &
    docker run --rm --network host --user "$(id -u)" --volume "$PWD/apps/gateway:/files" \
-     ghcr.io/kpdagrt22/mcp-oauth21-security-gateway:0.3.0 \
+     ghcr.io/kpdagrt22/mcp-oauth21-security-gateway:0.4.0 \
      tools -url http://127.0.0.1:8080/mcp -policy /files/policy.json -file /files/tools.json -write
    ```
 

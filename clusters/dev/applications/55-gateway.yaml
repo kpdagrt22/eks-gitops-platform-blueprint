@@ -13,7 +13,7 @@ spec:
     # The published chart. It names its image by digest.
     - repoURL: ghcr.io/kpdagrt22/charts
       chart: mcp-oauth21-security-gateway
-      targetRevision: 0.3.0
+      targetRevision: 0.4.0
       helm:
         releaseName: mcp-oauth21-security-gateway
         valueFiles:
