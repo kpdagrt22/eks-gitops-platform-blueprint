@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Checks the platform from local/up.sh: signs in to the gateway, makes one tool
-call that the policy allows and two that it refuses, and tries to get around the
-network policies."""
+call that the policy allows and two that it refuses, tries to get around the network
+policies and to start bad images, and checks that a shell raises an alert."""
 import base64
 import datetime
 import hashlib
 import json
+import re
 import secrets
 import subprocess
 import sys
@@ -29,8 +30,8 @@ def run(*command, stdin=None):
     return subprocess.run(command, input=stdin, capture_output=True, text=True)
 
 
-def kubectl(*args):
-    return run("kubectl", *args)
+def kubectl(*args, stdin=None):
+    return run("kubectl", *args, stdin=stdin)
 
 
 class NoRedirect(request.HTTPRedirectHandler):
@@ -130,6 +131,53 @@ def check_network():
     check("the MCP server cannot reach the internet", not connects("apps", server, "1.1.1.1", 443), "connected")
 
 
+def check_images():
+    """Asks the cluster to start pods, without starting them."""
+    def refused_by(image):
+        pod = {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "probe", "namespace": "apps"}, "spec": {
+            "securityContext": {"runAsNonRoot": True, "runAsUser": 65532, "seccompProfile": {"type": "RuntimeDefault"}},
+            "containers": [{"name": "app", "image": image, "securityContext": {
+                "allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}}}]}}
+        result = run("kubectl", "create", "--dry-run=server", "-f", "-", stdin=json.dumps(pod))
+        if result.returncode == 0:
+            return "nothing"
+        policy = re.search(r"Policy (\S+) failed", result.stderr)
+        return policy.group(1) if policy else result.stderr
+
+    gateway = "ghcr.io/kpdagrt22/mcp-oauth21-security-gateway"
+    reason = refused_by(gateway + ":0.3.0")
+    check("the released image of the gateway may start", reason == "nothing", reason)
+    # A part of the same image, for one kind of machine. Only the whole image has a
+    # record of its build.
+    reason = refused_by(gateway + "@sha256:ac86a4d36d1446fcb74e6d5982a8c7260e86f13846e1506a5cb19a11a3b75641")
+    check("an image that nobody knows the origin of is refused", reason == "verify-origin-gateway", reason)
+    reason = refused_by("busybox:1.37")
+    check("an image from another registry is refused", reason == "allowed-registries", reason)
+
+
+def check_alerts():
+    pod = kubectl("-n", "apps", "get", "pods", "-l", "app.kubernetes.io/name=mcp-oauth21-security-gateway",
+                  "-o", "jsonpath={.items[0].metadata.name}").stdout
+    image = kubectl("-n", "apps", "get", "deployment", "mcp-upstream",
+                    "-o", "jsonpath={.spec.template.spec.containers[0].image}").stdout
+    result = kubectl("-n", "apps", "exec", pod, "--", "sh", "-c", "id")
+    check("the gateway has no shell of its own", result.returncode != 0, result.stdout)
+    # So an attacker with access to the cluster brings one, in a debug container.
+    result = kubectl("-n", "apps", "debug", pod, "--image", image, "--container", "debugger",
+                     "--profile", "restricted", "--stdin", "--tty", "--", "sh", stdin="")
+    detail = result.stderr
+    kubectl("-n", "apps", "exec", "deployment/mcp-upstream", "--", "sh", "-c", "id")
+    alerts = {"a shell in the gateway pod raises an alert": f"Shell in a container .*pod={pod} container=debugger ",
+              "a shell in the MCP server raises an alert": "Shell in a container .*container=mcp-upstream "}
+    for _ in range(20):
+        log = kubectl("-n", "security", "logs", "daemonset/falco", "-c", "falco").stdout
+        if all(re.search(pattern, log) for pattern in alerts.values()):
+            break
+        time.sleep(2)
+    for description, pattern in alerts.items():
+        check(description, re.search(pattern, log), (detail + log)[:1500])
+
+
 def check_metrics():
     """metrics-server starts before the network policies exist, so it starts again."""
     kubectl("-n", "platform", "rollout", "restart", "deployment/metrics-server")
@@ -156,6 +204,8 @@ try:
     check_waves()
     check_gateway()
     check_network()
+    check_images()
+    check_alerts()
     check_metrics()
 finally:
     forward.terminate()

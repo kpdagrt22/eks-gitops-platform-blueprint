@@ -116,6 +116,9 @@ sequenceDiagram
 | AWS Load Balancer Controller | chart `3.8.0` | `https://aws.github.io/eks-charts` |
 | metrics-server | chart `3.14.0` (image `v0.9.2`) | `https://kubernetes-sigs.github.io/metrics-server` |
 | External Secrets Operator | chart `2.15.0` | `https://charts.external-secrets.io` |
+| Kyverno | chart `3.10.0` (`v1.20.0`) | `https://kyverno.github.io/kyverno` |
+| Falco | chart `9.2.2` (`0.45.2`) | `https://falcosecurity.github.io/charts` |
+| Policies and Falco rules | a commit of `main` | `https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening` |
 | Argo CD | chart `10.20.12` (`v3.6.6`) | `https://argoproj.github.io/argo-helm` |
 | kube-prometheus-stack | chart `96.9.1` (`v0.96.0`) | `https://prometheus-community.github.io/helm-charts` |
 | Loki | chart `7.7.0` (explicit `loki.image.tag: "3.6.20"`) | `https://grafana.github.io/helm-charts` |
@@ -224,10 +227,13 @@ and the five KMS-encrypted Secrets Manager entries
 > **Second known gap:** pods get addresses from the overlay network of Cilium,
 > which the Kubernetes API of EKS
 > [cannot reach](https://docs.cilium.io/en/stable/installation/k8s-install-helm/).
-> It cannot call metrics-server or the webhooks of the load balancer controller,
+> It cannot call metrics-server or the webhooks of Kyverno, the load balancer controller,
 > External Secrets and the Prometheus Operator, and an ALB cannot send traffic to
 > the pods. They need `hostNetwork` or addresses from the VPC (the ENI mode of
 > Cilium). This repository does not solve that yet.
+>
+> **Third known gap:** Kyverno asks GHCR and `sigstore.dev` for the origin of the
+> gateway image, which needs a way to the internet.
 
 The gateway chart names the image of its release by digest. Nodes without
 internet access need a copy in ECR. Create the ECR repository first, then:
@@ -257,8 +263,8 @@ This installs Argo CD `10.20.12`, applies the AppProjects, and submits
 | --- | --- |
 | `-40` | `namespaces` |
 | `-30` | `cilium` |
-| `-20` | `aws-load-balancer-controller`, `metrics-server` |
-| `-10` | `karpenter-controller`, `external-secrets` |
+| `-20` | `aws-load-balancer-controller`, `metrics-server`, `kyverno` |
+| `-10` | `karpenter-controller`, `external-secrets`, `workload-policies`, `falco` |
 | `-5` | `karpenter-nodepools`, `external-secrets-config`, `network-policies-{apps,observability,platform}` |
 | `-2` | `observability-secrets` (Grafana admin ExternalSecret) |
 | `0` | `observability` (kube-prometheus-stack + CRDs) |

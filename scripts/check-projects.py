@@ -61,6 +61,8 @@ for app in load(*sorted((ROOT / "clusters/dev/applications").glob("*.yaml"))):
             problems.add(f"{name}: source {source['repoURL']}")
         if "chart" in source:
             resources += rendered[source["chart"]]
+        elif source.get("path", "").startswith("charts/"):  # a chart in another repository
+            resources += rendered[Path(source["path"]).name]
         elif "path" in source:
             resources += load(*(ROOT / source["path"]).glob("*.yaml"))
     if not resources:

@@ -192,6 +192,9 @@ for app in \
   metrics-server \
   external-secrets-config \
   external-secrets \
+  workload-policies \
+  kyverno \
+  falco \
   aws-load-balancer-controller \
   cilium; do
   delete_application "${app}"

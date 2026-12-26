@@ -5,7 +5,10 @@ kind: Kustomization
 resources:
   - ../dev/applications/00-namespaces.yaml
   - ../dev/applications/10-cilium.yaml
+  - ../dev/applications/15-kyverno.yaml
   - ../dev/applications/20-metrics-server.yaml
+  - ../dev/applications/22-falco.yaml
+  - ../dev/applications/22-workload-policies.yaml
   - ../dev/applications/25-network-policies-apps.yaml
   - ../dev/applications/25-network-policies-platform.yaml
   - ../dev/applications/30-external-secrets.yaml

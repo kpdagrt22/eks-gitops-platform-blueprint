@@ -67,7 +67,7 @@ print(json.dumps({"spec": {"source": {
     "path": "clusters/local",
     "targetRevision": sys.argv[1],
     "kustomize": {"patches": [
-        revision("cilium|metrics-server|external-secrets|mcp-oauth21-security-gateway",
+        revision("cilium|metrics-server|external-secrets|kyverno|workload-policies|falco|mcp-oauth21-security-gateway",
                  "/spec/sources/1/targetRevision"),
         revision("namespaces|network-policies-.*|mcp-upstream", "/spec/source/targetRevision"),
     ]},

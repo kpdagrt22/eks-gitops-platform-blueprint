@@ -1,0 +1,25 @@
+# What a pod in `apps` must look like. All settings:
+# https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/tree/main/charts/workload-policies
+mode: block
+
+namespaces:
+  - apps
+
+policies:
+  # If you add an MCP server, add its registry here.
+  allowedRegistries:
+    registries:
+      - ghcr.io/kpdagrt22/mcp-oauth21-security-gateway
+      - docker.io/library/python
+
+  # The gateway image must come from a release of its repository. GitHub wrote a
+  # signed record of the build into the registry.
+  verifyOrigin:
+    images:
+      - name: gateway
+        images:
+          - ghcr.io/kpdagrt22/mcp-oauth21-security-gateway
+        repository: kpdagrt22/mcp-oauth21-security-gateway
+        refs:
+          - refs/tags/v*
+        workflow: kpdagrt22/mcp-oauth21-security-gateway/.github/workflows/release.yml
