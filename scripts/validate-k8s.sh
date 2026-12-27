@@ -62,6 +62,24 @@ KC_ARGS=(
   -schema-location "${KUBECONFORM_SCHEMA_URL}"
 )
 
+# The server sometimes refuses a file that it has, so failed downloads get two more
+# tries. A manifest that is not valid fails at once.
+validate() {
+  local output attempt
+  for attempt in 1 2 3; do
+    if output="$(run_kubeconform "${KC_ARGS[@]}" "$@" 2>&1)"; then
+      printf '%s\n' "${output}"
+      return 0
+    fi
+    if (( attempt == 3 )) || [[ "${output}" != *"error while downloading schema"* || "${output}" != *"Invalid: 0,"* ]]; then
+      printf '%s\n' "${output}" >&2
+      return 1
+    fi
+    echo "    a schema did not load, trying again"
+    sleep 15
+  done
+}
+
 echo "==> kubeconform $(run_kubeconform -v)"
 
 pull_chart() {
@@ -203,10 +221,10 @@ fi
 for spec in "${CHARTS[@]}"; do
   IFS='|' read -r label _ <<< "${spec}"
   echo "==> kubeconform: ${label}"
-  run_kubeconform "${KC_ARGS[@]}" "${RENDERED_DIR}/${label}.yaml"
+  validate "${RENDERED_DIR}/${label}.yaml"
 done
 echo "==> kubeconform: MCP servers"
-run_kubeconform "${KC_ARGS[@]}" "${mcp_servers[@]}"
+validate "${mcp_servers[@]}"
 
 echo "==> Argo CD projects permit what the Applications install"
 python3 "${REPO_ROOT}/scripts/check-projects.py" "${RENDERED_DIR}"
@@ -234,4 +252,4 @@ RAW_MANIFESTS+=(
 )
 
 echo "==> kubeconform: raw repository manifests (${#RAW_MANIFESTS[@]} files)"
-run_kubeconform "${KC_ARGS[@]}" "${RAW_MANIFESTS[@]}"
+validate "${RAW_MANIFESTS[@]}"
