@@ -35,7 +35,7 @@ spec:
         # The published chart of the gateway, as in 55-gateway.yaml.
         - repoURL: ghcr.io/kpdagrt22/charts
           chart: mcp-oauth21-security-gateway
-          targetRevision: 0.4.1
+          targetRevision: 0.5.0
           helm:
             releaseName: mcp-oauth21-security-gateway
             valueFiles:

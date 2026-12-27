@@ -22,7 +22,7 @@ One file in [`mcp-servers/`](../mcp-servers) is enough. From it, Argo CD makes a
    | `resources`, `user` | If the defaults do not fit |
 
 3. **Say who may use which tool** under `policy`: the agents, their roles, and a rule for each tool. A tool that is not in there is refused. [All rules](https://github.com/kpdagrt22/mcp-oauth21-security-gateway/blob/main/docs/reference.md).
-4. **Fetch the descriptions of the tools,** and read them. A model follows what is in there. You need Docker and Python with PyYAML:
+4. **Fetch the descriptions of the tools and the instructions of the server,** and read them. A model follows what is in there. You need Docker and Python with PyYAML:
 
    ```bash
    make mcp-tools SERVER=tickets
@@ -31,7 +31,7 @@ One file in [`mcp-servers/`](../mcp-servers) is enough. From it, Argo CD makes a
 
 5. **Open a pull request.** CI checks the file, and that the tools are the ones of the image. After the merge, the gateway runs in `mcp-tickets`.
 
-For a new version, change `image` and do steps 4 and 5 again. If a tool changed and nobody approved it, agents cannot use it.
+For a new version, change `image` and do steps 4 and 5 again. If a tool changed and nobody approved it, agents cannot use it. If the instructions changed, agents get none.
 
 ## For the platform team
 

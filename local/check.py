@@ -208,11 +208,11 @@ def check_images():
         return policy.group(1) if policy else result.stderr
 
     gateway = "ghcr.io/kpdagrt22/mcp-oauth21-security-gateway"
-    reason = refused_by(gateway + ":0.4.1")
+    reason = refused_by(gateway + ":0.5.0")
     check("the released image of the gateway may start", reason == "nothing", reason)
     # A part of the same image, for one kind of machine. Only the whole image has a
     # record of its build.
-    reason = refused_by(gateway + "@sha256:ac86a4d36d1446fcb74e6d5982a8c7260e86f13846e1506a5cb19a11a3b75641")
+    reason = refused_by(gateway + "@sha256:9c6e1528137fad1abe95e419331ca51c67ee9cddb4d56e09e961d4f2b932ccac")
     check("an image that nobody knows the origin of is refused", reason == "verify-origin-gateway", reason)
     reason = refused_by("busybox:1.37")
     check("an image from another registry is refused", reason == "allowed-registries", reason)
