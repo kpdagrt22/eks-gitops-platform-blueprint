@@ -7,6 +7,9 @@ ignore:
 
 rules:
   document-start: disable
+  # A script writes JSON into these files, and yamllint miscounts after an empty text.
+  indentation:
+    ignore: [mcp-servers/]
   line-length:
     max: 200
     level: warning
