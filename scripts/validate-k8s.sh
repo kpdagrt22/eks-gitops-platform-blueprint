@@ -179,6 +179,17 @@ for spec in "${CHARTS[@]}"; do
   echo "    rendered ${document_count} top-level resources"
 done
 
+# EKS pods need VPC-routable addresses for EKS webhooks and load balancers.
+# The Terraform tests cover the pod subnets and IAM role; this locks the Cilium
+# chart values that select them.
+echo "==> Cilium ENI IPAM for EKS"
+for expected in 'ipam: "eni"' 'routing-mode: "native"' 'eni-subnet-tags: "cilium.io/pod-subnet=true"'; do
+  if ! grep -Fq "${expected}" "${RENDERED_DIR}/cilium.yaml"; then
+    echo "error: rendered Cilium configuration is missing ${expected}" >&2
+    exit 1
+  fi
+done
+
 # Each file in mcp-servers/, as the ApplicationSet in 57-mcp-servers.yaml does it.
 gateway_chart="$(ls "${CHARTS_DIR}"/mcp-oauth21-security-gateway-*.tgz)"
 if ! grep -q "targetRevision: $(helm show chart "${gateway_chart}" | sed -n 's/^version: //p')$" "${REPO_ROOT}/clusters/dev/applications/57-mcp-servers.yaml"; then

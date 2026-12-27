@@ -88,13 +88,13 @@ Each layer assumes that the one before it can fail. The gateway decides what an 
 | [`make attack`](local/attack.py), in the same cluster | The table above |
 | [`make restore-test`](local/restore.py), in the same cluster | After the loss of the database, [the restore](docs/runbooks/04-restore-the-audit-trail.md) brings back the whole audit trail of the backup, and no ended session |
 | [`scripts/validate-k8s.sh`](scripts/validate-k8s.sh) | Every chart and manifest fits its schema, and the Argo CD projects permit what they install |
-| Terraform `validate`, TFLint and Checkov | The AWS code is valid and follows common rules. CI never creates anything in AWS. |
+| Terraform `validate`, `test`, TFLint and Checkov | The AWS code is valid, the Cilium pod-network plan has its subnets and Pod Identity role, and common rules pass. CI never creates anything in AWS. |
 
 **Not tested:** anything on EKS. The parts that only run there are Terraform, Karpenter, the load balancer controller, Loki and Alloy.
 
 ## Limits
 
-- **It does not work on EKS yet.** The cluster has no way to the internet ([#11](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/issues/11)), and the Kubernetes API of EKS cannot reach the addresses of the pods ([#12](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/issues/12)).
+- **It does not work on EKS yet.** The cluster has no way to the internet ([#11](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/issues/11)). Cilium ENI pod networking is implemented for EKS, but it has not been run in an AWS account yet ([#12](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/issues/12)).
 - **It cannot stop the trick itself.** A gateway cannot tell a good text from a bad one. It limits what the agent can do afterwards.
 - **An administrator can switch the layers off.** So can whoever may push to this repository, because Argo CD installs what is in Git. Protect both.
 - **One cluster.** Each MCP server has a gateway of its own, but all gateways share one database and its keys.
@@ -104,7 +104,7 @@ Each layer assumes that the one before it can fail. The gateway decides what an 
 
 - [Run it on EKS](docs/aws.md): steps, costs, and how to remove it
 - Runbooks: [backup of the cluster](docs/runbooks/01-etcd-and-control-plane-backup-awareness.md), [upgrade without downtime](docs/runbooks/02-zero-downtime-upgrade-drill.md), [a pod does not work](docs/runbooks/03-pod-troubleshooting-playbook.md), [the database is lost](docs/runbooks/04-restore-the-audit-trail.md)
-- Decisions: [EKS](docs/adr/ADR-001-eks-foundation.md), [network, machines and Argo CD](docs/adr/ADR-002-cilium-karpenter-and-gitops-platform.md), [secrets and monitoring](docs/adr/ADR-003-gitops-secrets-and-observability.md)
+- Decisions: [EKS](docs/adr/ADR-001-eks-foundation.md), [network, machines and Argo CD](docs/adr/ADR-002-cilium-karpenter-and-gitops-platform.md), [secrets and monitoring](docs/adr/ADR-003-gitops-secrets-and-observability.md), [Cilium ENI pod networking for EKS](docs/adr/ADR-004-cilium-eni-pod-networking-for-eks.md)
 - [What each alert means, and what to do](docs/alerts.md), and [how the monitoring is set up](platform/observability/README.md)
 - [Which topics of the CKA and Terraform exams are in here](docs/certifications.md)
 

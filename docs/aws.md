@@ -1,9 +1,10 @@
 # Run it on Amazon EKS
 
-> **Nobody has done this yet.** The Terraform code is only checked without an AWS account, and two known gaps stop the platform from starting:
+> **Nobody has done this yet.** The Terraform code is only checked without an AWS account, and one known gap stops the platform from starting:
 >
 > - **No way to the internet** ([#11](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/issues/11)). The images come from public registries, Argo CD reads from GitHub, and Kyverno asks GHCR and `sigstore.dev` for the origin of the gateway image. Until this is solved, copy the images and this repository into the VPC, or add a NAT gateway. It costs money.
-> - **The Kubernetes API cannot reach the pods** ([#12](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/issues/12)). Pods get addresses from the overlay network of Cilium, which the API of EKS [does not know](https://docs.cilium.io/en/stable/installation/k8s-install-helm/). So it cannot call metrics-server or the webhooks of Kyverno, External Secrets, the load balancer controller and the Prometheus Operator. A load balancer cannot reach the pods either.
+>
+> Cilium ENI pod networking is implemented: Terraform adds a secondary CIDR with two /20 pod subnets and gives the Cilium operator a Pod Identity role, so EKS control-plane ENIs and load balancers can reach pod addresses. It has not been run in an AWS account yet ([#12](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/issues/12)).
 >
 > If you try it, [tell us](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/issues) how far you got.
 
@@ -37,7 +38,7 @@ terraform -chdir=terraform apply tfplan
 aws eks update-kubeconfig --name eks-gitops-dev --region ap-south-1
 ```
 
-This creates the cluster, the database, the rights for each controller and five secrets. Terraform keeps generated passwords in its state, so treat the state like a password.
+This creates the cluster, the database, the rights for each controller (including the Cilium operator role for ENI pod networking), a secondary VPC CIDR with two /20 pod subnets, and five secrets. Terraform keeps generated passwords in its state, so treat the state like a password. If `10.21.0.0/16` overlaps another network attached to the VPC, set `cilium_pod_cidr_block` to an unused /19 or larger CIDR in `terraform.tfvars`.
 
 ## 2. Copy the images to a registry that the cluster can reach
 
@@ -63,7 +64,7 @@ make gitops-bootstrap
 
 [The order, and what each part does](../clusters/dev/README.md).
 
-When Cilium is healthy, let it take over the network: set `enable_bootstrap_vpc_cni` and `enable_bootstrap_kube_proxy` to `false`, apply, and replace the machines. [ADR-002](adr/ADR-002-cilium-karpenter-and-gitops-platform.md) explains why, and [runbook 02](runbooks/02-zero-downtime-upgrade-drill.md) how.
+When Cilium is healthy, let it take over the network: set `enable_bootstrap_vpc_cni` and `enable_bootstrap_kube_proxy` to `false`, apply, and replace the machines. Cilium uses AWS ENI IPAM on EKS, so new pods receive VPC-routable addresses from the two tagged pod subnets. [ADR-002](adr/ADR-002-cilium-karpenter-and-gitops-platform.md) and [ADR-004](adr/ADR-004-cilium-eni-pod-networking-for-eks.md) explain why, and [runbook 02](runbooks/02-zero-downtime-upgrade-drill.md) how.
 
 ## 4. Use it
 

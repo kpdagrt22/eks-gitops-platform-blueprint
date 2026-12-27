@@ -39,6 +39,11 @@ cluster_endpoint_public_access_cidrs = ["203.0.113.0/24"]
 bootstrap_node_instance_types = ["t3.medium"]
 cluster_log_retention_days    = 365
 
+# Cilium ENI pod networking: Terraform adds this secondary CIDR to the Project 1
+# VPC and creates two /20 pod subnets (one per AZ). Change it if 10.21.0.0/16
+# overlaps another network attached to the VPC.
+cilium_pod_cidr_block = "10.21.0.0/16"
+
 # Phased Cilium migration (ADR-002): keep true for the initial bootstrap apply;
 # set false after Cilium overlay networking and kube-proxy replacement are healthy.
 enable_bootstrap_vpc_cni     = true

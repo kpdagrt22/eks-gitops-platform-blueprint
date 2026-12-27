@@ -74,6 +74,21 @@ output "aws_load_balancer_controller_role_arn" {
   value       = aws_iam_role.aws_load_balancer_controller.arn
 }
 
+output "cilium_operator_role_arn" {
+  description = "Cilium operator IAM role ARN for the kube-system/cilium-operator Pod Identity association."
+  value       = aws_iam_role.cilium_operator.arn
+}
+
+output "cilium_pod_cidr_block" {
+  description = "Secondary VPC CIDR block used for Cilium ENI pod addresses."
+  value       = aws_vpc_ipv4_cidr_block_association.cilium_pods.cidr_block
+}
+
+output "cilium_pod_subnet_ids" {
+  description = "Map of Availability Zone to Cilium ENI pod subnet ID."
+  value       = { for az, subnet in aws_subnet.cilium_pods : az => subnet.id }
+}
+
 output "external_secrets_role_arn" {
   description = "External Secrets Operator IAM role ARN for the external-secrets/external-secrets Pod Identity association."
   value       = aws_iam_role.external_secrets.arn

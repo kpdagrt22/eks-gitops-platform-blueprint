@@ -67,6 +67,11 @@ module "eks" {
       instance_types = var.bootstrap_node_instance_types
       capacity_type  = "ON_DEMAND"
 
+      # The module's default IAM role name prefix exceeds IAM's 38-character
+      # name_prefix limit with the eks-gitops-dev cluster name.
+      iam_role_name            = "${local.name}-bootstrap-node"
+      iam_role_use_name_prefix = false
+
       min_size     = 1
       max_size     = 2
       desired_size = 1

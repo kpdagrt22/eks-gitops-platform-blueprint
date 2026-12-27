@@ -14,7 +14,7 @@ TEARDOWN_SCRIPT ?= scripts/teardown.sh
 RENDER_GATEWAY_DIR ?= .ci/rendered/gateway
 GATEWAY_VERSION ?= $(shell sed -n 's/^ *targetRevision: \([0-9.]*\)$$/\1/p' clusters/dev/applications/55-gateway.yaml)
 
-.PHONY: fmt tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-render gateway-checkov yamllint k8s-lint alerts-test gitops-bootstrap gitops-teardown actionlint validate-all local-up attack restore-test local-down mcp-tools
+.PHONY: fmt tf-fmt tf-validate tf-test tf-lint tf-checkov tf-checkov-k8s gateway-render gateway-checkov yamllint k8s-lint alerts-test gitops-bootstrap gitops-teardown actionlint validate-all local-up attack restore-test local-down mcp-tools
 
 fmt:
 	$(TERRAFORM) fmt -recursive $(TF_DIR)
@@ -25,6 +25,9 @@ tf-fmt:
 tf-validate:
 	$(TERRAFORM) -chdir=$(TF_DIR) init -backend=false -input=false -no-color
 	$(TERRAFORM) -chdir=$(TF_DIR) validate -no-color
+
+tf-test: tf-validate
+	$(TERRAFORM) -chdir=$(TF_DIR) test -no-color
 
 tf-lint:
 	cd $(TF_DIR) && $(TFLINT) --init
@@ -90,4 +93,4 @@ local-down:
 actionlint:
 	$(ACTIONLINT) -color
 
-validate-all: tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-checkov yamllint k8s-lint alerts-test actionlint
+validate-all: tf-fmt tf-validate tf-test tf-lint tf-checkov tf-checkov-k8s gateway-checkov yamllint k8s-lint alerts-test actionlint
