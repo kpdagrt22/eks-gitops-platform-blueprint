@@ -128,13 +128,16 @@ spec:
           value: '{"admin-user":"admin","admin-password":"$(random)"}'
 EOF
 }
+stored=""
 for _ in $(seq 1 90); do # until Argo CD has installed External Secrets
-  if store >/dev/null 2>&1; then
+  if output="$(store 2>&1)"; then
+    stored=yes
     break
   fi
   sleep 5
 done
-store
+echo "${output}"
+[[ -n "${stored}" ]]
 
 step "Wait for the platform"
 healthy() {
