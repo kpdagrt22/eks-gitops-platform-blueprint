@@ -143,7 +143,7 @@ Perform monthly and before risky changes:
 - [ ] RDS: `BackupRetentionPeriod > 0`, latest restorable time is recent,
       `DeletionProtection` matches environment intent, and an isolated PITR
       drill has been performed within the last 90 days.
-- [ ] Secrets Manager: all four secrets exist, KMS key is enabled and not
+- [ ] Secrets Manager: all secrets of [ADR-003](../adr/ADR-003-gitops-secrets-and-observability.md) exist, KMS key is enabled and not
       scheduled for deletion, ESO `ExternalSecret` status is `SecretSynced`.
 - [ ] KMS: Project 1 CMK deletion protection and key policy are intact.
 - [ ] CloudWatch: EKS control-plane log group retention and KMS encryption set.
@@ -157,7 +157,7 @@ Perform monthly and before risky changes:
 | Accidental deletion of a Secrets Manager secret | If recovery window > 0, restore the secret version; otherwise rotate/recreate via Terraform and refresh ESO; never commit new secret values |
 | Corrupted/lost RDS data | Restore to a point in time into a new instance, validate schema and audit decryptability with the current KEK, then perform a reviewed cutover |
 | Lost Terraform state | Restore the previous object version from the versioned S3 backend; if unavailable, import resources carefully in a non-production account before touching the lab |
-| Full cluster loss | Re-run manual `terraform apply` (operator workstation, never CI) with the recorded commit, then `make gitops-bootstrap`; ESO re-syncs the four Kubernetes Secrets |
+| Full cluster loss | Re-run manual `terraform apply` (operator workstation, never CI) with the recorded commit, then `make gitops-bootstrap`; ESO re-syncs the Kubernetes Secrets |
 | Suspected secret exposure | Rotate affected secret(s), update KMS/Secrets Manager/IAM, restart dependent pods, review CloudTrail and API audit logs |
 | Cluster behaves inconsistently after an upgrade | See [Runbook 02](02-zero-downtime-upgrade-drill.md); do not attempt etcd surgery on EKS |
 

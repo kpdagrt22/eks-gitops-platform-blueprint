@@ -1,6 +1,10 @@
 ---
 extends: default
 
+# Templates of Helm are no YAML yet.
+ignore:
+  - platform/mcp-server/templates/
+
 rules:
   document-start: disable
   line-length:

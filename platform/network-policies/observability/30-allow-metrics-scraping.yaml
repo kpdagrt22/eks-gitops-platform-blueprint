@@ -10,10 +10,11 @@ spec:
   policyTypes:
     - Egress
   egress:
+    # The gateways
     - to:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: apps
+              mcp-server: "true"
       ports:
         - protocol: TCP
           port: 9090

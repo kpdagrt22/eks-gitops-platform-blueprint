@@ -148,8 +148,16 @@ if kubectl -n "${ARGO_NAMESPACE}" get application.argoproj.io platform-root >/de
     --type=merge -p '{"spec":{"syncPolicy":{"automated":null}}}' >/dev/null
 fi
 
+# First what creates the Applications of mcp-servers/, or it would create them again.
+if kubectl get crd applicationsets.argoproj.io >/dev/null 2>&1; then
+  kubectl -n "${ARGO_NAMESPACE}" delete applicationset.argoproj.io mcp-servers \
+    --ignore-not-found --cascade=orphan --timeout=60s
+fi
+mapfile -t mcp_servers < <(kubectl -n "${ARGO_NAMESPACE}" get applications.argoproj.io \
+  -o jsonpath='{range .items[?(@.spec.project=="mcp-servers")]}{.metadata.name}{"\n"}{end}')
+
 # Delete workloads before observability CRDs/controllers go away.
-for app in \
+for app in "${mcp_servers[@]}" \
   mcp-oauth21-security-gateway \
   mcp-upstream \
   observability-config \

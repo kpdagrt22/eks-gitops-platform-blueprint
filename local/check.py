@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Checks the platform from local/up.sh: signs in to the gateway, makes one tool
 call that the policy allows and two that it refuses, tries to get around the network
-policies and to start bad images. Then it checks that each of these raised its alert,
-and that there was none before."""
+policies and to start bad images. It does the same with the server that is only one
+file in mcp-servers/. Then it checks that each of these raised its alert, and that
+there was none before."""
 import datetime
 import json
 import re
@@ -47,8 +48,10 @@ def check_monitoring():
                 break
             time.sleep(5)
         down = [series["metric"] for series in query("up == 0")]
+        gateways = {series["metric"]["namespace"] for series in query('up{job="mcp-oauth21-security-gateway-metrics"} == 1')}
     check("Prometheus reads the metrics of the gateway, Kyverno, Cilium and Falco", len(SOURCES) == 4 and not missing,
           f"{missing}; down: {down}")
+    check("also the ones of the second gateway", gateways == {"apps", "mcp-terraform"}, gateways)
     time.sleep(60)  # each source again, and then the alerts
     active = alerts()
     check("a quiet platform raises no security alert", not active, active)
@@ -109,6 +112,31 @@ def check_gateway():
     check("the agent may not read tickets of another tenant", status == 403, f"status {status}: {body[:200]}")
     status, body = call_tool(token, "billing.refund", {})
     check("the agent may not use a tool that is not in the policy", status == 403, f"status {status}: {body[:200]}")
+    return token
+
+
+def check_second_server(token_of_first):
+    """The server from mcp-servers/terraform.yaml, which has a gateway of its own."""
+    here = {"client": "local-check-terraform", "audience": "https://terraform.mcp.example.invalid/mcp"}
+    result = register_client(agent="platform-helper", **here)
+    check("the second server: a client can be registered", result.returncode == 0, result.stderr)
+    status, code, verifier = sign_in(approver_password(), **here)
+    check("the second server: the approver can sign in", bool(code), f"status {status}")
+    status, token = get_token(code, verifier, **here)
+    check("the second server: the client gets a token", status == 200, f"status {status}")
+
+    # This one asks registry.terraform.io, the only address that the server may reach.
+    for _ in range(3):
+        status, body = call_tool(token, "get_latest_provider_version", {"namespace": "hashicorp", "name": "aws"})
+        if status == 200 and re.search(r"\d+\.\d+\.\d+", body):
+            break
+        time.sleep(10)
+    check("the second server: the agent can use its tool", status == 200 and re.search(r"\d+\.\d+\.\d+", body),
+          f"status {status}: {body[:300]}")
+    status, body = call_tool(token, "search_modules", {"module_query": "vpc"})
+    check("the second server: the agent may not use a tool that is not in its file", status == 403, f"status {status}: {body[:200]}")
+    status, body = call_tool(token_of_first, "get_latest_provider_version", {"namespace": "hashicorp", "name": "aws"})
+    check("the second server: a token for the first one does not work", status == 401, f"status {status}: {body[:200]}")
 
 
 def check_waves():
@@ -120,6 +148,12 @@ def check_waves():
     created = app["metadata"]["creationTimestamp"]
     check("Argo CD waited for Cilium before the next wave", ready <= created,
           f"Cilium was ready at {ready}, the next Application was created at {created}")
+
+
+def second_server():
+    """The pod of the MCP server from mcp-servers/terraform.yaml."""
+    return kubectl("-n", "mcp-terraform", "get", "pods", "-l", "app.kubernetes.io/name=mcp-server",
+                   "-o", "jsonpath={.items[0].metadata.name}").stdout
 
 
 def check_network():
@@ -143,11 +177,36 @@ def check_network():
     check("the MCP server cannot reach the database", not connects("apps", server, "10.20.2.10", 5432), "connected")
     check("the MCP server cannot reach the internet", not connects("apps", server, "1.1.1.1", 443), "connected")
 
+    second = "mcp-server.mcp-terraform"
+    result = kubectl("-n", "default", "exec", "agent", "--", "python3", "-c", f"import socket; socket.gethostbyname('{second}')")
+    check("the agent finds the address of the second MCP server", result.returncode == 0, result.stderr)
+    check("the agent cannot go around the gateway to the second MCP server",
+          not connects("default", "agent", second, 8080), "connected")
+    check("the first MCP server cannot reach the second one", not connects("apps", server, second, 8080), "connected")
+    # Its image has no tools, so this brings some, in a debug container.
+    pod = second_server()
+    kubectl("-n", "mcp-terraform", "debug", pod, "--image", image, "--container", "debugger",
+            "--profile", "restricted", "--", "sleep", "infinity")
+
+    def from_second(code):
+        return kubectl("-n", "mcp-terraform", "exec", pod, "--container", "debugger", "--", "python3", "-c", f"import socket; {code}")
+
+    for _ in range(30):
+        result = from_second("socket.create_connection(('registry.terraform.io', 443), 5)")
+        if result.returncode == 0:
+            break
+        time.sleep(2)
+    check("the second MCP server can reach the host in its file", result.returncode == 0, result.stderr)
+    result = from_second("socket.create_connection(('1.1.1.1', 443), 5)")
+    check("the second MCP server cannot reach another one", "timed out" in result.stderr, result.stderr or "connected")
+    result = from_second("socket.gethostbyname('example.com')")
+    check("the second MCP server cannot look up another one", "gaierror" in result.stderr, result.stderr or "found")
+
 
 def check_images():
     """Asks the cluster to start pods, without starting them."""
-    def refused_by(image):
-        pod = {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "probe", "namespace": "apps"}, "spec": {
+    def refused_by(image, namespace="apps"):
+        pod = {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "probe", "namespace": namespace}, "spec": {
             "securityContext": {"runAsNonRoot": True, "runAsUser": 65532, "seccompProfile": {"type": "RuntimeDefault"}},
             "containers": [{"name": "app", "image": image, "securityContext": {
                 "allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}}}]}}
@@ -166,6 +225,8 @@ def check_images():
     check("an image that nobody knows the origin of is refused", reason == "verify-origin-gateway", reason)
     reason = refused_by("busybox:1.37")
     check("an image from another registry is refused", reason == "allowed-registries", reason)
+    reason = refused_by("busybox:1.37", "mcp-terraform")
+    check("also next to the second MCP server", reason == "allowed-registries", reason)
 
 
 def check_alerts():
@@ -180,13 +241,16 @@ def check_alerts():
                      "--profile", "restricted", "--stdin", "--tty", "--", "sh", stdin="")
     detail = result.stderr
     kubectl("-n", "apps", "exec", "deployment/mcp-upstream", "--", "sh", "-c", "id")
+    second = second_server()
+    kubectl("-n", "mcp-terraform", "exec", second, "--container", "debugger", "--", "sh", "-c", "id")
     # That container shares the network of the gateway, which has to find its database
     # and the company login.
     result = kubectl("-n", "apps", "exec", pod, "--container", "debugger", "--",
                      "python3", "-c", "import socket; socket.gethostbyname('example.com')")
     check("the gateway can look up names outside of the cluster", result.returncode == 0, result.stderr)
     alerts = {"a shell in the gateway pod raises an alert": f"Shell in a container .*pod={pod} container=debugger ",
-              "a shell in the MCP server raises an alert": "Shell in a container .*container=mcp-upstream "}
+              "a shell in the MCP server raises an alert": "Shell in a container .*container=mcp-upstream ",
+              "a shell next to the second MCP server raises an alert": f"Shell in a container .*pod={second} container=debugger "}
     for _ in range(20):
         log = kubectl("-n", "security", "logs", "daemonset/falco", "-c", "falco").stdout
         if all(re.search(pattern, log) for pattern in alerts.values()):
@@ -217,7 +281,9 @@ def check_metrics():
 check_waves()
 check_monitoring()
 with gateway_port():
-    check_gateway()
+    first_token = check_gateway()
+with gateway_port("mcp-terraform"):
+    check_second_server(first_token)
 check_network()
 check_images()
 check_alerts()

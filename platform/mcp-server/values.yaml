@@ -1,0 +1,21 @@
+# The defaults for each file in mcp-servers/. docs/add-an-mcp-server.md explains the
+# settings, and values.schema.json checks them.
+server:
+  image: ""
+  port: 8080
+  path: /mcp
+  env: {}
+  secrets: []
+  mayReach: []
+  user: 65532
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+# These two are for the gateway. Argo CD hands them over to its chart.
+policy: {}
+approvedTools: {}

@@ -1,0 +1,27 @@
+# One server and its gateway cannot take the whole cluster.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: mcp-server
+spec:
+  hard:
+    pods: "10"
+    requests.cpu: "2"
+    requests.memory: 2Gi
+    limits.memory: 6Gi
+    services.loadbalancers: "0"
+    services.nodeports: "0"
+---
+# For containers that say nothing, because the quota refuses them otherwise.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: mcp-server
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 10m
+        memory: 64Mi
+      default:
+        memory: 256Mi

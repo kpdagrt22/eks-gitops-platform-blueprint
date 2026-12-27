@@ -41,13 +41,15 @@ Terraform defines five KMS-encrypted Secrets Manager entries under
 | `<name>/gateway/jwt-private-key` | Gateway chart `ExternalSecret` | `GATEWAY_JWT_PRIVATE_KEY` |
 | `<name>/gateway/trace-kek` | Gateway chart `ExternalSecret` | `GATEWAY_TRACE_KEK` |
 | `<name>/gateway/approvers` | Gateway chart `ExternalSecret` | `GATEWAY_APPROVERS` (bcrypt hashes only) |
+| `<name>/mcp-servers/approvers` | `platform/mcp-server` `ExternalSecret`, for each gateway of `mcp-servers/` | `GATEWAY_APPROVERS`, only those of its own agents |
+| `<name>/mcp-servers/<server>/<KEY>` | `platform/mcp-server` `ExternalSecret`, only for that server | The variables under `secrets` in its file |
 | `<name>/grafana/admin` | `platform/observability/secrets` `ExternalSecret` | JSON `admin-user`, `admin-password` |
 
 - ESO runs as `external-secrets/external-secrets` with an EKS Pod Identity
   association. The `ClusterSecretStore` `aws-secretsmanager` has **no** `auth`
   or `serviceAccountRef` block; ESO uses the Pod Identity credentials.
-- The ESO IAM role is scoped to exactly those four secret ARNs and to
-  `kms:Decrypt` on the Project 1 CMK with
+- The ESO IAM role is scoped to these secrets (for the MCP servers, to the
+  prefix `<name>/mcp-servers/`) and to `kms:Decrypt` on the Project 1 CMK with
   `kms:ViaService=secretsmanager.<region>.amazonaws.com`.
 - Terraform generates the Grafana admin password with `random_password` and
   stores `{admin-user, admin-password}` JSON in Secrets Manager. The

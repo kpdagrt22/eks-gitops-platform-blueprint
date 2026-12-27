@@ -1,0 +1,105 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-server
+  labels: &labels
+    app.kubernetes.io/name: mcp-server
+    app.kubernetes.io/component: mcp-server
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-server
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # Look up a full name as it is. Otherwise, images based on Alpine first try it with
+      # the domain of the machine behind it, and give up because Cilium refuses that.
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.server.user }}
+        runAsGroup: {{ .Values.server.user }}
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mcp-server
+          image: {{ .Values.server.image }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: http
+              containerPort: {{ .Values.server.port }}
+          {{- with .Values.server.env }}
+          env:
+            {{- range $name, $value := . }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          {{- end }}
+          {{- if .Values.server.secrets }}
+          envFrom:
+            - secretRef:
+                name: mcp-server
+          {{- end }}
+          # Many servers have no address for this, but all of them listen.
+          livenessProbe:
+            tcpSocket:
+              port: http
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.server.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      # Workload NodePools in platform/karpenter/nodepools use this taint.
+      tolerations:
+        - key: dedicated
+          value: workloads
+          effect: NoSchedule
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-server
+spec:
+  selector:
+    app.kubernetes.io/name: mcp-server
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+{{- if .Values.server.secrets }}
+---
+# Each server can only get the secrets below its own name.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: mcp-server
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: aws-secretsmanager
+  data:
+    {{- range .Values.server.secrets }}
+    - secretKey: {{ . }}
+      remoteRef:
+        key: eks-gitops-dev/mcp-servers/{{ trimPrefix "mcp-" $.Release.Namespace }}/{{ . }}
+    {{- end }}
+{{- end }}

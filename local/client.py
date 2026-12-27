@@ -47,8 +47,8 @@ def port(namespace, service, ports):
         forward.terminate()
 
 
-def gateway_port():
-    return port("apps", "mcp-oauth21-security-gateway", "18080:8080")
+def gateway_port(namespace="apps"):
+    return port(namespace, "mcp-oauth21-security-gateway", "18080:8080")
 
 
 def get_json(url, user=None):
@@ -97,10 +97,10 @@ def send(path, form=None, body=None, token=None):
         return e.code, e.headers.get("Location") or e.read().decode()
 
 
-def register_client():
+def register_client(client=CLIENT, agent="support-triage", audience=AUDIENCE):
     return database(f"""INSERT INTO oauth_clients
       (client_id, client_name, agent_id, redirect_uris, allowed_audiences, allowed_scopes, enabled)
-      VALUES ('{CLIENT}', 'Local check', 'support-triage', ARRAY['{CALLBACK}'], ARRAY['{AUDIENCE}'],
+      VALUES ('{client}', 'Local check', '{agent}', ARRAY['{CALLBACK}'], ARRAY['{audience}'],
               ARRAY['mcp:tools:read', 'mcp:tools:call'], true)
       ON CONFLICT DO NOTHING;""")
 
@@ -114,27 +114,27 @@ def approver_password():
     return secret("default", "gateway-approver")["password"]
 
 
-def sign_in(password, username="platform-admin"):
+def sign_in(password, username="platform-admin", client=CLIENT, audience=AUDIENCE):
     verifier = secrets.token_urlsafe(32)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     status, target = send("/oauth/authorize", {
         "username": username, "password": password, "decision": "approve",
-        "response_type": "code", "client_id": CLIENT, "redirect_uri": CALLBACK,
-        "code_challenge": challenge, "code_challenge_method": "S256", "resource": AUDIENCE})
+        "response_type": "code", "client_id": client, "redirect_uri": CALLBACK,
+        "code_challenge": challenge, "code_challenge_method": "S256", "resource": audience})
     code = parse.parse_qs(parse.urlparse(target).query).get("code", [""])[0] if status in (302, 303) else ""
     return status, code, verifier
 
 
-def get_tokens(code, verifier):
+def get_tokens(code, verifier, client=CLIENT, audience=AUDIENCE):
     """Returns the status, and the answer with both tokens."""
     status, body = send("/oauth/token", {
         "grant_type": "authorization_code", "code": code, "redirect_uri": CALLBACK,
-        "client_id": CLIENT, "code_verifier": verifier, "resource": AUDIENCE})
+        "client_id": client, "code_verifier": verifier, "resource": audience})
     return status, json.loads(body)
 
 
-def get_token(code, verifier):
-    status, answer = get_tokens(code, verifier)
+def get_token(code, verifier, client=CLIENT, audience=AUDIENCE):
+    status, answer = get_tokens(code, verifier, client, audience)
     return status, answer.get("access_token", "")
 
 

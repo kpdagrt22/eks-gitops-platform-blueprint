@@ -151,9 +151,42 @@ for spec in "${CHARTS[@]}"; do
   echo "    rendered ${document_count} top-level resources"
 done
 
+# Each file in mcp-servers/, as the ApplicationSet in 57-mcp-servers.yaml does it.
+gateway_chart="$(ls "${CHARTS_DIR}"/mcp-oauth21-security-gateway-*.tgz)"
+if ! grep -q "targetRevision: $(helm show chart "${gateway_chart}" | sed -n 's/^version: //p')$" "${REPO_ROOT}/clusters/dev/applications/57-mcp-servers.yaml"; then
+  echo "error: 55-gateway.yaml and 57-mcp-servers.yaml install different versions of the gateway" >&2
+  exit 1
+fi
+mcp_servers=()
+for file in "${REPO_ROOT}"/mcp-servers/*.yaml; do
+  name="mcp-$(basename "${file}" .yaml)"
+  mcp_servers+=("${RENDERED_DIR}/${name}.yaml")
+  echo "==> MCP server: ${name}"
+  if (( ${#name} > 53 )) || [[ ! "${name}" =~ ^[a-z0-9-]+$ ]]; then
+    echo "error: the name of ${file} becomes a namespace: at most 49 lowercase letters, digits and hyphens" >&2
+    exit 1
+  fi
+  python3 - "${file}" "${WORK_DIR}" <<'PY'
+import json, sys, yaml
+config = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+for key in ("policy", "approvedTools"):
+    with open(f"{sys.argv[2]}/{key}.json", "w", encoding="utf-8") as out:
+        json.dump(config[key], out)
+PY
+  helm lint "${REPO_ROOT}/platform/mcp-server" --namespace "${name}" --values "${file}"
+  {
+    helm template mcp-server "${REPO_ROOT}/platform/mcp-server" --namespace "${name}" --values "${file}"
+    helm template mcp-oauth21-security-gateway "${gateway_chart}" --namespace "${name}" \
+      --values "${REPO_ROOT}/apps/gateway/values.yaml" \
+      --set externalSecret.enabled=false \
+      --set-file "policy=${WORK_DIR}/policy.json,approvedTools=${WORK_DIR}/approvedTools.json"
+  } > "${RENDERED_DIR}/${name}.yaml"
+done
+
 if [[ -n "${RENDER_GATEWAY_DIR:-}" ]]; then
   mkdir -p "${RENDER_GATEWAY_DIR}"
   cp "${RENDERED_DIR}/mcp-oauth21-security-gateway.yaml" "${RENDER_GATEWAY_DIR}/gateway.yaml"
+  cp "${mcp_servers[@]}" "${RENDER_GATEWAY_DIR}/"
   echo "==> copied rendered gateway manifest to ${RENDER_GATEWAY_DIR}/gateway.yaml"
 fi
 
@@ -162,6 +195,8 @@ for spec in "${CHARTS[@]}"; do
   echo "==> kubeconform: ${label}"
   run_kubeconform "${KC_ARGS[@]}" "${RENDERED_DIR}/${label}.yaml"
 done
+echo "==> kubeconform: MCP servers"
+run_kubeconform "${KC_ARGS[@]}" "${mcp_servers[@]}"
 
 echo "==> Argo CD projects permit what the Applications install"
 python3 "${REPO_ROOT}/scripts/check-projects.py" "${RENDERED_DIR}"

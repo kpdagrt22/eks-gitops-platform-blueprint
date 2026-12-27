@@ -27,6 +27,9 @@ metadata:
   labels:
     app.kubernetes.io/part-of: eks-gitops-platform-blueprint
     app.kubernetes.io/managed-by: argocd
+    # The image policies, and the access of Prometheus, look for this label. The
+    # namespaces of mcp-servers/ have it too.
+    mcp-server: "true"
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/audit: restricted
     pod-security.kubernetes.io/warn: restricted

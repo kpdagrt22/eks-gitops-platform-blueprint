@@ -99,6 +99,8 @@ data "aws_iam_policy_document" "external_secrets" {
       aws_secretsmanager_secret.trace_kek.arn,
       aws_secretsmanager_secret.approvers.arn,
       aws_secretsmanager_secret.grafana_admin.arn,
+      # For the servers in mcp-servers/. The platform chart only asks for the ones of each server.
+      "arn:${local.partition}:secretsmanager:${local.region}:${local.account_id}:secret:${local.name}/mcp-servers/*",
     ]
   }
 
@@ -118,7 +120,7 @@ data "aws_iam_policy_document" "external_secrets" {
 
 resource "aws_iam_role" "external_secrets" {
   name                 = "${local.name}-external-secrets"
-  description          = "External Secrets Operator role assumed via EKS Pod Identity, scoped to the gateway secrets and the Grafana admin credential only."
+  description          = "External Secrets Operator role assumed via EKS Pod Identity, scoped to the secrets of the gateways, the MCP servers and Grafana."
   assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume_role.json
   max_session_duration = 3600
 

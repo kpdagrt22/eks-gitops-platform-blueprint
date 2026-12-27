@@ -52,6 +52,7 @@ echo "==> Applying AppProject boundaries"
 kubectl apply -f "${PROJECTS_DIR}/root.yaml"
 kubectl apply -f "${PROJECTS_DIR}/platform.yaml"
 kubectl apply -f "${PROJECTS_DIR}/apps.yaml"
+kubectl apply -f "${PROJECTS_DIR}/mcp-servers.yaml"
 kubectl apply -f "${PROJECTS_DIR}/observability.yaml"
 
 echo "==> Applying root App-of-Apps"

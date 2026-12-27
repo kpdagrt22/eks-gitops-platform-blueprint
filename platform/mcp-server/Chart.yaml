@@ -1,0 +1,5 @@
+apiVersion: v2
+name: mcp-server
+description: One MCP server that only its gateway can reach. Argo CD installs it for each file in mcp-servers/, next to the chart of the gateway.
+type: application
+version: 0.1.0

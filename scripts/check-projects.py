@@ -52,19 +52,31 @@ for resource in sum(rendered.values(), []):
 projects = {p["metadata"]["name"]: p["spec"] for p in load(*(ROOT / "clusters/dev/projects").glob("*.yaml"))}
 problems = set()
 count = 0
+apps = []
 for app in load(*sorted((ROOT / "clusters/dev/applications").glob("*.yaml"))):
-    name, spec = app["metadata"]["name"], app["spec"]
+    if app["kind"] == "ApplicationSet":  # the one for mcp-servers/, rendered as one file for each server
+        for file in sorted((ROOT / "mcp-servers").glob("*.yaml")):
+            name = f"mcp-{file.stem}"
+            spec = {**app["spec"]["template"]["spec"], "destination": {"namespace": name}}
+            apps.append((name, spec, rendered[name] + [{"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": name}}]))
+    else:
+        apps.append((app["metadata"]["name"], app["spec"], None))
+
+for name, spec, installs in apps:
     project = projects[spec["project"]]
     resources = []
     for source in spec.get("sources") or [spec["source"]]:
         if not any(fnmatchcase(source["repoURL"], allowed) for allowed in project["sourceRepos"]):
             problems.add(f"{name}: source {source['repoURL']}")
+        if installs:
+            continue
         if "chart" in source:
             resources += rendered[source["chart"]]
         elif source.get("path", "").startswith("charts/"):  # a chart in another repository
             resources += rendered[Path(source["path"]).name]
         elif "path" in source:
             resources += load(*(ROOT / source["path"]).glob("*.yaml"))
+    resources = installs or resources
     if not resources:
         problems.add(f"{name}: no resources found")
     namespaces = [destination["namespace"] for destination in project["destinations"]]

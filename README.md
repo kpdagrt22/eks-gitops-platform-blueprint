@@ -10,6 +10,7 @@ Teams want AI agents to use their systems, through servers that speak [MCP](http
 | You want to | What you get |
 | --- | --- |
 | Offer an MCP server to agents, with a login, rules and an audit trail | [The gateway and its settings](apps/README.md) |
+| Let teams add their own MCP server with a pull request | [One file for each server](docs/add-an-mcp-server.md) |
 | Show your security team what happens when an agent is tricked | [An attack that you can replay](docs/attack.md) |
 | Only start images you know, and notice a break-in | [Policies and alerts](clusters/dev/README.md#policies-and-alerts) with Kyverno and Falco |
 | Let Argo CD build a cluster in the right order, with only the rights it needs | [Applications and projects](clusters/dev/README.md) |
@@ -73,7 +74,7 @@ Each layer assumes that the one before it can fail. The gateway decides what an 
 | --- | --- |
 | Access for agents | [MCP security gateway](https://github.com/kpdagrt22/mcp-oauth21-security-gateway) |
 | Installation | Argo CD |
-| Network | Cilium, closed by default in `apps`, `platform` and `observability` |
+| Network | Cilium, closed by default in `apps`, `platform`, `observability` and next to each server of `mcp-servers/` |
 | Images and alerts | Kyverno and Falco, with rules from [k8s-runtime-supplychain-hardening](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening) |
 | Secrets | External Secrets |
 | Monitoring | Prometheus, Alertmanager and Grafana, with [alerts for security events](docs/alerts.md). Loki and Alloy for logs, only on EKS. |
@@ -83,7 +84,7 @@ Each layer assumes that the one before it can fail. The gateway decides what an 
 
 | Test | What it shows |
 | --- | --- |
-| [`make local-up`](local/up.sh), in a real cluster (kind, Kubernetes 1.36) | Argo CD installs everything in the right order. [The check at the end](local/check.py) signs in to the gateway, calls tools, tries to get around the network and image policies, and waits for the alerts. |
+| [`make local-up`](local/up.sh), in a real cluster (kind, Kubernetes 1.36) | Argo CD installs everything in the right order. [The check at the end](local/check.py) signs in to the gateway, calls tools, tries to get around the network and image policies, and waits for the alerts. It does the same with a second server, [the one of HashiCorp for Terraform](mcp-servers/terraform.yaml), which is only one file. |
 | [`make attack`](local/attack.py), in the same cluster | The table above |
 | [`scripts/validate-k8s.sh`](scripts/validate-k8s.sh) | Every chart and manifest fits its schema, and the Argo CD projects permit what they install |
 | Terraform `validate`, TFLint and Checkov | The AWS code is valid and follows common rules. CI never creates anything in AWS. |
@@ -95,7 +96,7 @@ Each layer assumes that the one before it can fail. The gateway decides what an 
 - **It does not work on EKS yet.** The cluster has no way to the internet ([#11](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/issues/11)), and the Kubernetes API of EKS cannot reach the addresses of the pods ([#12](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/issues/12)).
 - **It cannot stop the trick itself.** A gateway cannot tell a good text from a bad one. It limits what the agent can do afterwards.
 - **An administrator can switch the layers off.** So can whoever may push to this repository, because Argo CD installs what is in Git. Protect both.
-- **One cluster, one gateway, one MCP server.** More servers with one file each are [planned](https://github.com/kpdagrt22/eks-gitops-platform-blueprint/issues/9).
+- **One cluster.** Each MCP server has a gateway of its own, but all gateways share one database and its keys.
 - **The settings are for a lab:** one Kyverno pod, a small database, monitoring data that is lost on a restart.
 
 ## More

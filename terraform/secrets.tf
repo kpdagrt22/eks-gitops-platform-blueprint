@@ -92,6 +92,26 @@ resource "aws_secretsmanager_secret_version" "approvers" {
   }])
 }
 
+# For the gateways of mcp-servers/. Each one only gets the approvers of its own agents.
+resource "aws_secretsmanager_secret" "mcp_server_approvers" {
+  #checkov:skip=CKV2_AWS_57:The same approver as above, see there.
+  name                    = "${local.name}/mcp-servers/approvers"
+  description             = "JSON list of the people who may approve the agents of mcp-servers/, with bcrypt password hashes."
+  kms_key_id              = var.kms_key_arn
+  recovery_window_in_days = var.secret_recovery_window_in_days
+
+  tags = merge(local.tags, { Name = "${local.name}-mcp-server-approvers" })
+}
+
+resource "aws_secretsmanager_secret_version" "mcp_server_approvers" {
+  secret_id = aws_secretsmanager_secret.mcp_server_approvers.id
+  secret_string = jsonencode([{
+    username      = "platform-admin"
+    password_hash = random_password.gateway_approver.bcrypt_hash
+    agents        = var.mcp_server_approver_agents
+  }])
+}
+
 resource "aws_secretsmanager_secret" "grafana_admin" {
   #checkov:skip=CKV2_AWS_57:Grafana lab admin credential is generated per stack and synced by External Secrets; production should use SSO and a documented rotation runbook rather than an ad-hoc Lambda.
   name                    = "${local.name}/grafana/admin"

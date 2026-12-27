@@ -22,6 +22,8 @@ Alerts contain no names of agents or tools, because Prometheus is not made for t
 audit() { kubectl -n apps exec deployment/mcp-oauth21-security-gateway -c gateway -- /app/gateway audit "$@"; }
 ```
 
+All gateways write into the same audit trail, so this also shows what happened at the servers of [`mcp-servers/`](../mcp-servers).
+
 ## StolenTokenUsed
 
 A refresh token works only once. This one was used a second time, so two parties have it: the agent and a thief. The gateway cannot know which one came first, so it has already ended the session for both.
@@ -51,7 +53,7 @@ audit -since 1h -type mcp.tool.denied |
 
 ## ToolChanged
 
-The MCP server offers a tool with another description or other arguments than the approved ones in [`tools.json`](../apps/gateway/tools.json). A description is text for the model, so whoever writes it can give orders to your agents. They cannot use the tool until you approve it.
+The MCP server offers a tool with another description or other arguments than the approved ones in [`tools.json`](../apps/gateway/tools.json) or in its file in [`mcp-servers/`](../mcp-servers). A description is text for the model, so whoever writes it can give orders to your agents. They cannot use the tool until you approve it.
 
 ```bash
 audit -since 24h -type mcp.tool.changed | jq .trace
@@ -59,7 +61,7 @@ audit -since 24h -type mcp.tool.changed | jq .trace
 
 1. **Was there an update of the MCP server?** If nobody knows about one, treat the server as broken into.
 2. **Read the new description** like a text from a stranger.
-3. **Approve it,** as described in [step 5](../apps/README.md#use-your-own-mcp-server).
+3. **Approve it:** `make mcp-tools SERVER=<name>` for a file in `mcp-servers/`, otherwise [step 5](../apps/README.md#use-your-own-mcp-server).
 
 ## SignInsRefused
 
@@ -85,7 +87,7 @@ Mostly the database is full, down or refuses the password. When it works again, 
 
 ## PodRefused
 
-Somebody or something wanted to start a pod in `apps` that breaks a [rule](../platform/workload-policies/values.yaml). It did not start.
+Somebody or something wanted to start a pod in `apps`, or next to a server of `mcp-servers/`, that breaks a [rule](../platform/workload-policies/values.yaml). It did not start.
 
 ```bash
 kubectl get events --all-namespaces --field-selector reason=PolicyViolation
@@ -97,10 +99,10 @@ kubectl get events --all-namespaces --field-selector reason=PolicyViolation
 
 ## TrafficBlocked
 
-Something wanted to open a connection that no [network policy](../platform/network-policies) allows. The alert names both sides. It only watches connections from and to `apps`, the dashboard shows the others too.
+Something wanted to open a connection that no [network policy](../platform/network-policies) allows. The alert names both sides. It only watches connections from and to `apps` and the namespaces of `mcp-servers/`, the dashboard shows the others too.
 
-- **From `apps/mcp-upstream` to the outside:** the MCP server does not need that. Somebody may be sending data away, so look for alerts from Falco at the same time.
-- **To `apps/mcp-upstream`:** something wants to go around the gateway.
+- **From an MCP server to the outside:** `apps/mcp-upstream` does not need that, and the others only need the hosts under `mayReach` in their file. Somebody may be sending data away, so look for alerts from Falco at the same time.
+- **To an MCP server:** something wants to go around the gateway.
 - **Right after you installed something:** it probably needs a policy. Allow only what it needs.
 
 A look-up of a name outside of the cluster is blocked too, but does not raise this alert.
