@@ -148,3 +148,87 @@ resource "aws_eks_pod_identity_association" "external_secrets" {
 
   tags = merge(local.tags, { Name = "${local.name}-external-secrets" })
 }
+
+# Cilium's ENI IPAM mode makes pod IPs VPC-routable. Only the operator talks
+# to EC2; the agent receives addresses through CiliumNode status. The EC2
+# actions follow the Cilium ENI required-privileges list.
+data "aws_iam_policy_document" "cilium_operator" {
+  statement {
+    sid     = "CreateNetworkInterfacesForCiliumPodSubnets"
+    effect  = "Allow"
+    actions = ["ec2:CreateNetworkInterface"]
+    resources = concat([
+      for subnet in aws_subnet.cilium_pods : "arn:${local.partition}:ec2:${local.region}:${local.account_id}:subnet/${subnet.id}"
+      ], [
+      "arn:${local.partition}:ec2:${local.region}:${local.account_id}:network-interface/*",
+      "arn:${local.partition}:ec2:${local.region}:${local.account_id}:security-group/${module.eks.node_security_group_id}",
+      "arn:${local.partition}:ec2:${local.region}:${local.account_id}:security-group/${module.eks.cluster_primary_security_group_id}",
+    ])
+  }
+
+  statement {
+    sid    = "ManageCreatedNetworkInterfacesForPodIPs"
+    effect = "Allow"
+
+    actions = [
+      "ec2:AssignPrivateIpAddresses",
+      "ec2:AttachNetworkInterface",
+      "ec2:CreateTags",
+      "ec2:DeleteNetworkInterface",
+      "ec2:ModifyNetworkInterfaceAttribute",
+    ]
+
+    resources = [
+      "arn:${local.partition}:ec2:${local.region}:${local.account_id}:network-interface/*",
+      "arn:${local.partition}:ec2:${local.region}:${local.account_id}:instance/*",
+    ]
+  }
+
+  statement {
+    sid    = "DescribeNetworkingForPodIPs"
+    effect = "Allow"
+
+    actions = [
+      "ec2:DescribeInstanceTypes",
+      "ec2:DescribeNetworkInterfaces",
+      "ec2:DescribeRouteTables",
+      "ec2:DescribeSecurityGroups",
+      "ec2:DescribeSubnets",
+      "ec2:DescribeTags",
+      "ec2:DescribeVpcs",
+    ]
+
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role" "cilium_operator" {
+  name                 = "${local.name}-cilium-operator"
+  description          = "Cilium operator role assumed via EKS Pod Identity in kube-system to allocate VPC pod addresses."
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume_role.json
+  max_session_duration = 3600
+
+  tags = merge(local.tags, { Name = "${local.name}-cilium-operator" })
+}
+
+resource "aws_iam_policy" "cilium_operator" {
+  name        = "${local.name}-cilium-operator"
+  description = "Create and attach ENIs for Cilium ENI IPAM, and describe the VPC networking used to select pod subnets."
+  policy      = data.aws_iam_policy_document.cilium_operator.json
+
+  tags = merge(local.tags, { Name = "${local.name}-cilium-operator" })
+}
+
+resource "aws_iam_role_policy_attachment" "cilium_operator" {
+  role       = aws_iam_role.cilium_operator.name
+  policy_arn = aws_iam_policy.cilium_operator.arn
+}
+
+resource "aws_eks_pod_identity_association" "cilium_operator" {
+  cluster_name    = module.eks.cluster_name
+  namespace       = "kube-system"
+  service_account = "cilium-operator"
+  role_arn        = aws_iam_role.cilium_operator.arn
+
+  tags = merge(local.tags, { Name = "${local.name}-cilium-operator" })
+}

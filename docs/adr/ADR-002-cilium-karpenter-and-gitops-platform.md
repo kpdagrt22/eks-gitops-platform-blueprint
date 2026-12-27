@@ -1,6 +1,6 @@
 # ADR-002: Cilium Overlay CNI, Karpenter NodePools, and GitOps Platform Boundaries
 
-- **Status:** Accepted
+- **Status:** Accepted; EKS pod addressing updated by [ADR-004](ADR-004-cilium-eni-pod-networking-for-eks.md) (overlay/tunnel remains for local kind)
 - **Date:** 2026-12-21
 - **Scope:** Mega-PR #2 (`feat/gitops-platform-layer`)
 - **Related:** ADR-001 EKS foundation, Project 1 landing zone, Project 2 gateway

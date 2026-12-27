@@ -192,6 +192,17 @@ variable "enable_bootstrap_kube_proxy" {
   default     = true
 }
 
+variable "cilium_pod_cidr_block" {
+  description = "Secondary IPv4 CIDR block added to the Project 1 VPC for Cilium ENI pod addresses. Must be /19 or larger so two /20 pod subnets fit, and must not overlap the VPC or any other attached network."
+  type        = string
+  default     = "10.21.0.0/16"
+
+  validation {
+    condition     = can(cidrhost(var.cilium_pod_cidr_block, 0)) && try(tonumber(split("/", var.cilium_pod_cidr_block)[1]), 99) <= 19
+    error_message = "cilium_pod_cidr_block must be a valid IPv4 CIDR block of /19 or larger (for example, 10.21.0.0/16)."
+  }
+}
+
 # ---------------------------------------------------------------------------
 # Gateway RDS PostgreSQL 16 + Secrets Manager
 # ---------------------------------------------------------------------------

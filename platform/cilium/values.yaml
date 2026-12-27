@@ -9,16 +9,20 @@ k8sServiceHostRef:
   key: host
 k8sServicePort: "443"
 
-# Overlay/tunnel IPAM: pods use 10.244.0.0/16 tunneled over the VPC underlay,
-# preserving Project 1's two private /24 subnets for nodes, RDS, and endpoints.
+# EKS uses AWS ENI IPAM so pod addresses are VPC-routable: the EKS API can reach
+# webhook pods, and load balancers can target pods. Terraform adds a secondary
+# CIDR and two /20 pod subnets (one per Availability Zone) tagged
+# cilium.io/pod-subnet=true; ENIs inherit the node's security groups and share
+# the private route tables, including the S3 gateway endpoint.
+# Local kind keeps overlay/tunnel networking through clusters/local/kustomization.yaml.
+eni:
+  enabled: true
+  nodeSpec:
+    subnetTags:
+      - "cilium.io/pod-subnet=true"
 ipam:
-  mode: cluster-pool
-  operator:
-    clusterPoolIPv4PodCIDRList:
-      - 10.244.0.0/16
-    clusterPoolIPv4MaskSize: 24
-routingMode: tunnel
-tunnelProtocol: vxlan
+  mode: eni
+routingMode: native
 autoDirectNodeRoutes: false
 
 # Let the address ranges in network policies match nodes too. metrics-server and
