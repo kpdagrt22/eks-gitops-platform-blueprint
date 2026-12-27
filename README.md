@@ -44,16 +44,16 @@ The numbers are from the [OWASP MCP Top 10](https://owasp.org/www-project-mcp-to
 You need Docker, [kind](https://kind.sigs.k8s.io/), kubectl, Helm, Python 3, about 6 GB of free memory and 15 minutes. It is tested on Linux.
 
 ```bash
-git clone https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
+git clone --branch v0.1.0 https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
 cd eks-gitops-platform-blueprint
 make local-up     # start the platform and check it
 make attack       # see what a tricked agent can do
 make local-down   # remove everything again
 ```
 
-This needs no AWS account. A PostgreSQL container stands in for the database, generated values for AWS Secrets Manager, and a small script for the MCP server. The rest is the same as on EKS, and Argo CD installs it from GitHub.
+This needs no AWS account. A PostgreSQL container stands in for the database, generated values for AWS Secrets Manager, and a small script for the MCP server. The rest is the same as on EKS.
 
-Argo CD does not see files that are only on your machine. [CONTRIBUTING.md](CONTRIBUTING.md) says how to try a change, and how to make this repository your own.
+Argo CD installs the version that you cloned, from GitHub. It does not see files that are only on your machine. [CONTRIBUTING.md](CONTRIBUTING.md) says how to try a change, and how to make this repository your own.
 
 ## How it works
 
