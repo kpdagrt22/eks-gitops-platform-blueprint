@@ -125,8 +125,14 @@ for spec in "${CHARTS[@]}"; do
     values+=(--set-file "${set_file}")
   fi
 
+  # A chart of a fixed version does not change. CI keeps the files between runs,
+  # because public.ecr.aws refuses too many downloads.
+  cached="${CHART_CACHE_DIR:+${CHART_CACHE_DIR}/${chart}-${version}.tgz}"
+
   if [[ "${repo}" == "local" ]]; then
-    : # packaged above
+    cached="" # packaged above
+  elif [[ -n "${cached}" && -f "${cached}" ]]; then
+    cp "${cached}" "${chart_tgz}"
   elif [[ "${repo}" == oci://* ]]; then
     pull_chart "${repo} ${chart}:${version}" helm pull "${repo}" --version "${version}" --destination "${CHARTS_DIR}"
   else
@@ -135,6 +141,10 @@ for spec in "${CHARTS[@]}"; do
   if [[ ! -f "${chart_tgz}" ]]; then
     echo "error: expected chart archive not found: ${chart_tgz}" >&2
     exit 1
+  fi
+  if [[ -n "${cached}" && ! -f "${cached}" ]]; then
+    mkdir -p "${CHART_CACHE_DIR}"
+    cp "${chart_tgz}" "${cached}"
   fi
 
   echo "==> Helm lint: ${label} ${version}"

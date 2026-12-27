@@ -6,7 +6,7 @@ Report security problems privately, as described in [SECURITY.md](SECURITY.md), 
 
 ## Test your change
 
-Argo CD installs what is on GitHub, not what is on your machine. So the easiest way is to open a draft pull request: CI then starts the whole platform with your change, checks it and attacks it. That takes about ten minutes.
+Argo CD installs what is on GitHub, not what is on your machine. So the easiest way is to open a draft pull request: CI then starts the whole platform with your change, checks it, attacks it, and loses and restores its database. That takes about ten minutes.
 
 If you may push to this repository, you can also do it on your machine:
 
@@ -14,6 +14,7 @@ If you may push to this repository, you can also do it on your machine:
 git push            # Argo CD needs the commit on GitHub
 make local-up       # uses the commit you are on
 make attack
+make restore-test
 make local-down
 ```
 

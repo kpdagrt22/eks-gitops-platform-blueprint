@@ -83,7 +83,7 @@ The gateway could not encrypt or save a record. If it cannot record a call befor
 kubectl -n apps logs --selector app.kubernetes.io/name=mcp-oauth21-security-gateway --since=15m | grep -i error
 ```
 
-Mostly the database is full, down or refuses the password. When it works again, check that [nothing is missing](https://github.com/kpdagrt22/mcp-oauth21-security-gateway/blob/main/docs/reference.md#check-that-nothing-is-missing).
+Mostly the database is full, down or refuses the password. If it is gone, [restore it](runbooks/04-restore-the-audit-trail.md). When it works again, check that [nothing is missing](https://github.com/kpdagrt22/mcp-oauth21-security-gateway/blob/main/docs/reference.md#check-that-nothing-is-missing).
 
 ## PodRefused
 

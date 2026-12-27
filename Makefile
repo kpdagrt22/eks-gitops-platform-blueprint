@@ -14,7 +14,7 @@ TEARDOWN_SCRIPT ?= scripts/teardown.sh
 RENDER_GATEWAY_DIR ?= .ci/rendered/gateway
 GATEWAY_VERSION ?= $(shell sed -n 's/^ *targetRevision: \([0-9.]*\)$$/\1/p' clusters/dev/applications/55-gateway.yaml)
 
-.PHONY: fmt tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-render gateway-checkov yamllint k8s-lint alerts-test gitops-bootstrap gitops-teardown actionlint validate-all local-up attack local-down mcp-tools
+.PHONY: fmt tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-render gateway-checkov yamllint k8s-lint alerts-test gitops-bootstrap gitops-teardown actionlint validate-all local-up attack restore-test local-down mcp-tools
 
 fmt:
 	$(TERRAFORM) fmt -recursive $(TF_DIR)
@@ -61,6 +61,10 @@ k8s-lint:
 # Writes the tools of an MCP server into its file, for you to read: make mcp-tools SERVER=terraform
 mcp-tools:
 	python3 scripts/mcp-tools.py $(SERVER)
+
+# Loses the database of the local platform, and restores it from a backup.
+restore-test:
+	python3 local/restore.py
 
 alerts-test:
 	python3 scripts/test-alerts.py

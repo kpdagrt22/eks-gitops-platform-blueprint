@@ -92,8 +92,15 @@ jobs:
           bash -n local/up.sh
           bash -n local/down.sh
 
+      - name: Keep the Helm charts between runs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/platform-charts
+          key: platform-charts-${{ hashFiles('scripts/validate-k8s.sh') }}
+
       - name: Validate Helm charts, raw manifests, and CRDs
         env:
+          CHART_CACHE_DIR: /home/runner/.cache/platform-charts
           RENDER_GATEWAY_DIR: ${{ github.workspace }}/.ci/rendered/gateway
         run: bash scripts/validate-k8s.sh
 
@@ -162,6 +169,9 @@ jobs:
 
       - name: Attack it
         run: make attack
+
+      - name: Lose the database and restore it
+        run: make restore-test
 
       - name: Show how much memory it needs
         run: docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
