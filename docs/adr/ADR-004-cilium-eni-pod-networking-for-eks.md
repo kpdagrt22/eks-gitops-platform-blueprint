@@ -12,7 +12,7 @@ ADR-002 used Cilium overlay/tunnel IPAM with `10.244.0.0/16` because Project 1's
 
 - Keep the Project 1 private subnets for nodes, RDS, endpoints, and the bootstrap node group. Do not resize or replace them.
 - Add a secondary VPC IPv4 CIDR (`cilium_pod_cidr_block`, default `10.21.0.0/16`) and create two `/20` pod subnets, one in each Availability Zone, tagged `cilium.io/pod-subnet=true`.
-- Associate the pod subnets with the existing private route tables in their Availability Zones. They inherit the S3 gateway endpoint and keep no NAT or internet route.
+- Associate the pod subnets with the existing private route tables in their Availability Zones. They inherit the S3 gateway endpoint and whatever egress routes the private tables have: none in `egress_mode = "mirror"`, or the configured NAT routes in `egress_mode = "nat"` (ADR-005).
 - Give the Cilium operator an EKS Pod Identity role (`kube-system/cilium-operator`) with the EC2 ENI permissions required by Cilium's AWS ENI IPAM. New ENIs inherit the node's security groups.
 - Set Cilium to `eni.enabled: true`, `ipam.mode: eni`, and `routingMode: native`; select the pod subnets through `eni.nodeSpec.subnetTags`.
 - Keep local `kind` on overlay/tunnel IPAM by overriding the Cilium Helm values in `clusters/local/kustomization.yaml`.

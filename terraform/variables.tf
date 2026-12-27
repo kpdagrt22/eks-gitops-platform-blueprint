@@ -203,6 +203,51 @@ variable "cilium_pod_cidr_block" {
   }
 }
 
+variable "egress_mode" {
+  description = "How private nodes reach public images and Git: \"nat\" creates one NAT Gateway and routes nat_allowed_cidrs through it; \"mirror\" leaves no internet route and creates ECR pull-through cache rules for mirror_registries."
+  type        = string
+  default     = "mirror"
+
+  validation {
+    condition     = contains(["nat", "mirror"], var.egress_mode)
+    error_message = "egress_mode must be \"nat\" or \"mirror\"."
+  }
+}
+
+variable "nat_allowed_cidrs" {
+  description = "IPv4 CIDRs routed from the private route tables to the NAT Gateway when egress_mode = \"nat\". Use 0.0.0.0/0 for the first install so GitHub and public registries work, or narrow it to destinations you control."
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+
+  validation {
+    condition     = length(var.nat_allowed_cidrs) > 0 && alltrue([for cidr in var.nat_allowed_cidrs : can(cidrhost(cidr, 0))])
+    error_message = "nat_allowed_cidrs must contain at least one valid IPv4 CIDR block."
+  }
+}
+
+variable "mirror_registries" {
+  description = "ECR pull-through cache rules created when egress_mode = \"mirror\": map of ECR repository prefix to upstream registry settings. Docker Hub and GHCR need a Secrets Manager credential_arn; public ECR, registry.k8s.io and Quay do not. Kyverno's reg.kyverno.io is not a supported ECR upstream."
+  type = map(object({
+    upstream_registry_url = string
+    credential_arn        = optional(string)
+  }))
+  default = {
+    "kubernetes" = { upstream_registry_url = "registry.k8s.io" }
+    "public-ecr" = { upstream_registry_url = "public.ecr.aws" }
+    "quay"       = { upstream_registry_url = "quay.io" }
+  }
+
+  validation {
+    condition = length(var.mirror_registries) > 0 && alltrue([
+      for prefix, registry in var.mirror_registries :
+      can(regex("^[a-z0-9][a-z0-9-]{0,19}$", prefix)) &&
+      can(regex("^[a-z0-9][a-z0-9.-]*$", registry.upstream_registry_url)) &&
+      (registry.credential_arn == null || can(regex("^arn:aws[a-zA-Z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+$", registry.credential_arn)))
+    ])
+    error_message = "mirror_registries must map lowercase repository prefixes (letters, digits, hyphens; up to 20 characters) to upstream_registry_url and an optional valid Secrets Manager credential_arn."
+  }
+}
+
 # ---------------------------------------------------------------------------
 # Gateway RDS PostgreSQL 16 + Secrets Manager
 # ---------------------------------------------------------------------------
