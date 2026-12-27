@@ -31,18 +31,18 @@ def query(expression):
 
 def check_monitoring():
     """Before the first attack: Prometheus sees everything, and there is no alert."""
-    missing = SOURCES
     with port("observability", "kube-prometheus-stack-prometheus", "19090:9090"):
         for _ in range(30):
-            missing = SOURCES - {series["metric"]["job"] for series in query("up == 1")}
-            if not missing:
+            up = [series["metric"] for series in query("up == 1")]
+            missing = SOURCES - {metric["job"] for metric in up}
+            gateways = {metric["namespace"] for metric in up if metric["job"] == "mcp-oauth21-security-gateway-metrics"}
+            if not missing and gateways == {"apps", "mcp-terraform"}:
                 break
             time.sleep(5)
         down = [series["metric"] for series in query("up == 0")]
-        gateways = {series["metric"]["namespace"] for series in query('up{job="mcp-oauth21-security-gateway-metrics"} == 1')}
     check("Prometheus reads the metrics of the gateway, Kyverno, Cilium and Falco", len(SOURCES) == 4 and not missing,
           f"{missing}; down: {down}")
-    check("also the ones of the second gateway", gateways == {"apps", "mcp-terraform"}, gateways)
+    check("also the ones of the second gateway", gateways == {"apps", "mcp-terraform"}, f"{gateways}; down: {down}")
     time.sleep(60)  # each source again, and then the alerts
     active = alerts()
     check("a quiet platform raises no security alert", not active, active)
