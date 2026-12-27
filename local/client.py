@@ -1,4 +1,4 @@
-"""What check.py and attack.py have in common: commands, and a client that signs in
+"""What check.py, attack.py and restore.py have in common: commands, and a client that signs in
 to the gateway in the local cluster."""
 import base64
 import contextlib
@@ -21,6 +21,16 @@ KUBECONFIG = Path(__file__).resolve().parent.parent / ".local/kubeconfig"
 if not KUBECONFIG.exists():
     sys.exit("error: the platform is not running; start it with: make local-up")
 os.environ["KUBECONFIG"] = str(KUBECONFIG)
+
+
+failures = []
+
+
+def check(description, ok, detail=""):
+    """Prints the result, and remembers a failure."""
+    if not ok:
+        failures.append(description)
+    print(f"{'PASS' if ok else 'FAIL'}  {description}" + ("" if ok else f": {detail}"), flush=True)
 
 
 def run(*command, stdin=None):

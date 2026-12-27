@@ -12,17 +12,8 @@ import time
 from pathlib import Path
 from urllib import error, parse
 
-from client import (alerts, approver_password, call_tool, gateway_port, get_json, get_token, kubectl, port,
-                    register_client, secret, sign_in, wait_for_alerts)
-
-failed = False
-
-
-def check(description, ok, detail=""):
-    global failed
-    failed = failed or not ok
-    print(f"{'PASS' if ok else 'FAIL'}  {description}" + ("" if ok else f": {detail}"), flush=True)
-
+from client import (alerts, approver_password, call_tool, check, failures, gateway_port, get_json, get_token, kubectl,
+                    port, register_client, secret, sign_in, wait_for_alerts)
 
 PROMETHEUS = "http://127.0.0.1:19090/api/v1/query?"
 CONFIG = Path(__file__).resolve().parent.parent / "platform/observability/config"
@@ -290,4 +281,4 @@ check_alerts()
 check_security_alerts()
 check_dashboards()
 check_metrics()
-sys.exit(failed)
+sys.exit(bool(failures))

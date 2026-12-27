@@ -69,10 +69,12 @@ resource "aws_db_instance" "postgres" {
   skip_final_snapshot                 = var.db_skip_final_snapshot
   final_snapshot_identifier           = var.db_skip_final_snapshot ? null : "${local.name}-postgres-final"
   copy_tags_to_snapshot               = true
-  performance_insights_enabled        = true
-  performance_insights_kms_key_id     = var.kms_key_arn
-  enabled_cloudwatch_logs_exports     = ["postgresql", "upgrade"]
-  apply_immediately                   = var.db_apply_immediately
+  # Otherwise AWS deletes the backups together with the database.
+  delete_automated_backups        = var.db_skip_final_snapshot
+  performance_insights_enabled    = true
+  performance_insights_kms_key_id = var.kms_key_arn
+  enabled_cloudwatch_logs_exports = ["postgresql", "upgrade"]
+  apply_immediately               = var.db_apply_immediately
 
   tags = merge(local.tags, { Name = "${local.name}-postgres" })
 }

@@ -86,6 +86,7 @@ Each layer assumes that the one before it can fail. The gateway decides what an 
 | --- | --- |
 | [`make local-up`](local/up.sh), in a real cluster (kind, Kubernetes 1.36) | Argo CD installs everything in the right order. [The check at the end](local/check.py) signs in to the gateway, calls tools, tries to get around the network and image policies, and waits for the alerts. It does the same with a second server, [the one of HashiCorp for Terraform](mcp-servers/terraform.yaml), which is only one file. |
 | [`make attack`](local/attack.py), in the same cluster | The table above |
+| [`make restore-test`](local/restore.py), in the same cluster | After the loss of the database, [the restore](docs/runbooks/04-restore-the-audit-trail.md) brings back the whole audit trail of the backup, and no ended session |
 | [`scripts/validate-k8s.sh`](scripts/validate-k8s.sh) | Every chart and manifest fits its schema, and the Argo CD projects permit what they install |
 | Terraform `validate`, TFLint and Checkov | The AWS code is valid and follows common rules. CI never creates anything in AWS. |
 
@@ -102,7 +103,7 @@ Each layer assumes that the one before it can fail. The gateway decides what an 
 ## More
 
 - [Run it on EKS](docs/aws.md): steps, costs, and how to remove it
-- Runbooks: [backup of the cluster](docs/runbooks/01-etcd-and-control-plane-backup-awareness.md), [upgrade without downtime](docs/runbooks/02-zero-downtime-upgrade-drill.md), [a pod does not work](docs/runbooks/03-pod-troubleshooting-playbook.md)
+- Runbooks: [backup of the cluster](docs/runbooks/01-etcd-and-control-plane-backup-awareness.md), [upgrade without downtime](docs/runbooks/02-zero-downtime-upgrade-drill.md), [a pod does not work](docs/runbooks/03-pod-troubleshooting-playbook.md), [the database is lost](docs/runbooks/04-restore-the-audit-trail.md)
 - Decisions: [EKS](docs/adr/ADR-001-eks-foundation.md), [network, machines and Argo CD](docs/adr/ADR-002-cilium-karpenter-and-gitops-platform.md), [secrets and monitoring](docs/adr/ADR-003-gitops-secrets-and-observability.md)
 - [What each alert means, and what to do](docs/alerts.md), and [how the monitoring is set up](platform/observability/README.md)
 - [Which topics of the CKA and Terraform exams are in here](docs/certifications.md)

@@ -95,17 +95,12 @@ recovery is centered on four artifacts:
 - Verify automated backups and point-in-time recovery (PITR) in the AWS console
   or CLI:
   `aws rds describe-db-instances --db-instance-identifier <name> --query 'DBInstances[0].[BackupRetentionPeriod,MultiAZ,DeletionProtection,LatestRestorableTime]'`
-- **Restore drill (non-destructive):** restore to a new identifier with
-  `aws rds restore-db-instance-to-point-in-time ... --db-instance-identifier <restore-drill-name>`,
-  confirm the gateway schema is readable from a bastion/port-forward within the
-  VPC (no public access), then delete the drill instance. Never restore over the
-  live instance in place.
+- **Restore, and the drill for it:** [Runbook 04](04-restore-the-audit-trail.md).
 
 ### 3.4 Secrets Manager, KMS, and EKS configuration
 
-- Four Secrets Manager secrets are KMS-encrypted with the Project 1 CMK:
-  `${name}/gateway/database-url`, `${name}/gateway/jwt-private-key`,
-  `${name}/gateway/trace-kek`, and `${name}/grafana/admin`.
+- The Secrets Manager secrets are KMS-encrypted with the Project 1 CMK.
+  [ADR-003](../adr/ADR-003-gitops-secrets-and-observability.md) lists them.
 - `secret_recovery_window_in_days` defaults to `7`; the disposable lab example
   sets `0`. Deleting a secret with a non-zero window leaves it recoverable with
   `aws secretsmanager restore-secret`; preserving the KMS key and IAM policy is
@@ -155,7 +150,7 @@ Perform monthly and before risky changes:
 | --- | --- |
 | Accidental deletion of a Kubernetes object | Revert the offending commit or let Argo CD `selfHeal` recreate it from Git; do not hand-edit live objects |
 | Accidental deletion of a Secrets Manager secret | If recovery window > 0, restore the secret version; otherwise rotate/recreate via Terraform and refresh ESO; never commit new secret values |
-| Corrupted/lost RDS data | Restore to a point in time into a new instance, validate schema and audit decryptability with the current KEK, then perform a reviewed cutover |
+| Corrupted/lost RDS data | [Runbook 04](04-restore-the-audit-trail.md) |
 | Lost Terraform state | Restore the previous object version from the versioned S3 backend; if unavailable, import resources carefully in a non-production account before touching the lab |
 | Full cluster loss | Re-run manual `terraform apply` (operator workstation, never CI) with the recorded commit, then `make gitops-bootstrap`; ESO re-syncs the Kubernetes Secrets |
 | Suspected secret exposure | Rotate affected secret(s), update KMS/Secrets Manager/IAM, restart dependent pods, review CloudTrail and API audit logs |
