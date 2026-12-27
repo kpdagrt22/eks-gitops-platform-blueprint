@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["server", "policy", "approvedTools"],
+  "properties": {
+    "global": {},
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "port", "path"],
+      "properties": {
+        "image": {
+          "description": "With a digest. The tools were approved for exactly this image.",
+          "type": "string",
+          "pattern": "^[a-z0-9.-]+\\.[a-z0-9.-]+/[^@\\s]+@sha256:[0-9a-f]{64}$"
+        },
+        "port": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+        "path": { "type": "string", "pattern": "^/" },
+        "env": { "type": "object", "additionalProperties": { "type": "string" } },
+        "secrets": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" } },
+        "mayReach": {
+          "description": "Exact names, without wildcards: data can also be hidden in a name.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$" }
+        },
+        "user": { "type": "integer", "minimum": 1 },
+        "resources": { "type": "object" }
+      }
+    },
+    "policy": { "type": "object", "required": ["agents", "tools"] },
+    "approvedTools": { "type": "object", "required": ["tools"] }
+  }
+}

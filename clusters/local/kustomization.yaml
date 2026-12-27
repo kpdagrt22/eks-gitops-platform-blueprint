@@ -15,6 +15,7 @@ resources:
   - ../dev/applications/30-external-secrets.yaml
   - ../dev/applications/50-mcp-upstream.yaml
   - ../dev/applications/55-gateway.yaml
+  - ../dev/applications/57-mcp-servers.yaml
   - ../dev/applications/58-observability-secrets.yaml
   - ../dev/applications/60-observability.yaml
   - ../dev/applications/70-observability-config.yaml

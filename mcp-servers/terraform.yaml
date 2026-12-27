@@ -1,0 +1,108 @@
+# Lets agents look up providers and modules in the public Terraform registry, with the
+# MCP server of HashiCorp: https://github.com/hashicorp/terraform-mcp-server
+# Every setting is explained in docs/add-an-mcp-server.md.
+server:
+  image: docker.io/hashicorp/terraform-mcp-server:1.4.1@sha256:11dd418bba6003dd5777e9d0979b68de59929a155b355f338f407947e00e9d80
+  port: 8080
+  env:
+    TRANSPORT_MODE: streamable-http
+    TRANSPORT_HOST: 0.0.0.0
+    MCP_SESSION_MODE: stateless
+  mayReach:
+    - registry.terraform.io
+
+# Who may use which tool. A tool that is not listed here is refused.
+policy:
+  version: "1.0"
+  agents:
+    - id: platform-helper
+      subject: agent:platform-helper
+      description: Helps engineers to write Terraform.
+      scopes: ["mcp:tools:read"]
+      roles: [engineering]
+  tools:
+    get_latest_provider_version:
+      description: The newest version of a provider in the public registry.
+      requiredScopes: ["mcp:tools:read"]
+      rules:
+        - id: allow-engineering
+          effect: allow
+          roles: [engineering]
+      rateLimit: {requests: 60, windowSeconds: 60, scope: agent}
+    get_latest_module_version:
+      description: The newest version of a module in the public registry.
+      requiredScopes: ["mcp:tools:read"]
+      rules:
+        - id: allow-engineering
+          effect: allow
+          roles: [engineering]
+      rateLimit: {requests: 60, windowSeconds: 60, scope: agent}
+
+# Written by "make mcp-tools SERVER=terraform". Read each change like code: a model
+# follows what is in here.
+approvedTools:
+  {
+    "tools": {
+      "get_latest_module_version": {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Get Latest Module Version"
+        },
+        "description": "Fetches the latest version of a Terraform module from the public registry",
+        "inputSchema": {
+          "properties": {
+            "module_name": {
+              "description": "The name of the module, this is usually the service or group of service the user is deploying e.g., 'security-group', 'secrets-manager' etc.",
+              "type": "string"
+            },
+            "module_provider": {
+              "description": "The name of the Terraform provider for the module, e.g., 'aws', 'google', 'azurerm' etc.",
+              "type": "string"
+            },
+            "module_publisher": {
+              "description": "The publisher of the module, e.g., 'hashicorp', 'aws-ia', 'terraform-google-modules', 'Azure' etc.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "module_publisher",
+            "module_name",
+            "module_provider"
+          ],
+          "type": "object"
+        },
+        "name": "get_latest_module_version"
+      },
+      "get_latest_provider_version": {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true,
+          "readOnlyHint": true,
+          "title": "Get Latest Provider Version"
+        },
+        "description": "Fetches the latest version of a Terraform provider from the public registry",
+        "inputSchema": {
+          "properties": {
+            "name": {
+              "description": "The name of the Terraform provider, e.g., 'aws', 'azurerm', 'google', etc.",
+              "type": "string"
+            },
+            "namespace": {
+              "description": "The namespace of the Terraform provider, typically the name of the company, or their GitHub organization name that created the provider e.g., 'hashicorp'. If you are not certain of the namespace, do not guess, ask the user. Most HashiCorp-maintained providers are in the 'hashicorp' namespace",
+              "type": "string"
+            }
+          },
+          "required": [
+            "namespace",
+            "name"
+          ],
+          "type": "object"
+        },
+        "name": "get_latest_provider_version"
+      }
+    }
+  }

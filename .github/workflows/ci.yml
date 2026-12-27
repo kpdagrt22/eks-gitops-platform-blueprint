@@ -82,7 +82,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/yamllint-venv"
           "$RUNNER_TEMP/yamllint-venv/bin/pip" install --disable-pip-version-check --quiet yamllint==1.38.0
           "$RUNNER_TEMP/yamllint-venv/bin/yamllint" --version
-          "$RUNNER_TEMP/yamllint-venv/bin/yamllint" -c .yamllint.yml .github clusters local platform apps
+          "$RUNNER_TEMP/yamllint-venv/bin/yamllint" -c .yamllint.yml .github clusters local platform apps mcp-servers
 
       - name: Shell syntax check
         run: |
@@ -96,6 +96,9 @@ jobs:
         env:
           RENDER_GATEWAY_DIR: ${{ github.workspace }}/.ci/rendered/gateway
         run: bash scripts/validate-k8s.sh
+
+      - name: The approved tools of each MCP server are the ones of its image
+        run: python3 scripts/mcp-tools.py --check
 
       - name: Test the alerts
         run: python3 scripts/test-alerts.py
@@ -116,7 +119,7 @@ jobs:
           directory: .ci/rendered/gateway
           framework: kubernetes
           # 21: Helm sets the namespace when it installs the chart. 35: the
-          # gateway reads its secrets only from environment variables.
+          # gateway and most MCP servers read secrets only from environment variables.
           skip_check: CKV_K8S_21,CKV_K8S_35
           soft_fail: false
           quiet: true

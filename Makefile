@@ -14,7 +14,7 @@ TEARDOWN_SCRIPT ?= scripts/teardown.sh
 RENDER_GATEWAY_DIR ?= .ci/rendered/gateway
 GATEWAY_VERSION ?= $(shell sed -n 's/^ *targetRevision: \([0-9.]*\)$$/\1/p' clusters/dev/applications/55-gateway.yaml)
 
-.PHONY: fmt tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-render gateway-checkov yamllint k8s-lint alerts-test gitops-bootstrap gitops-teardown actionlint validate-all local-up attack local-down
+.PHONY: fmt tf-fmt tf-validate tf-lint tf-checkov tf-checkov-k8s gateway-render gateway-checkov yamllint k8s-lint alerts-test gitops-bootstrap gitops-teardown actionlint validate-all local-up attack local-down mcp-tools
 
 fmt:
 	$(TERRAFORM) fmt -recursive $(TF_DIR)
@@ -48,7 +48,7 @@ gateway-checkov: gateway-render
 	$(CHECKOV) -d $(RENDER_GATEWAY_DIR) --framework kubernetes --compact --quiet --skip-check CKV_K8S_21,CKV_K8S_35
 
 yamllint:
-	$(YAMLLINT) -c .yamllint.yml .github clusters local platform apps
+	$(YAMLLINT) -c .yamllint.yml .github clusters local platform apps mcp-servers
 
 k8s-lint:
 	bash -n $(K8S_VALIDATE_SCRIPT)
@@ -57,6 +57,10 @@ k8s-lint:
 	bash -n local/up.sh
 	bash -n local/down.sh
 	bash $(K8S_VALIDATE_SCRIPT)
+
+# Writes the tools of an MCP server into its file, for you to read: make mcp-tools SERVER=terraform
+mcp-tools:
+	python3 scripts/mcp-tools.py $(SERVER)
 
 alerts-test:
 	python3 scripts/test-alerts.py

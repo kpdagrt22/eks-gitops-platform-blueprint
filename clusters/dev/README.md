@@ -18,7 +18,7 @@ Argo CD / Helm / Terraform available locally.
      Cilium `k8sServiceHostRef` while bootstrapping;
    - installs/updates Argo CD chart `10.20.12` (`v3.6.6`) in namespace `argocd`
      using `bootstrap/argocd-values.yaml` (including `argocd-rbac-cm`);
-   - applies the four `projects/` AppProjects and the root App-of-Apps
+   - applies the five `projects/` AppProjects and the root App-of-Apps
      `bootstrap/root-application.yaml`.
 2. Argo CD reconciles `clusters/dev/applications/` in deterministic sync waves:
 
@@ -34,6 +34,7 @@ Argo CD / Helm / Terraform available locally.
 | `5` | `loki` | Loki `7.7.0` single-binary (`loki.image.tag: 3.6.20`) |
 | `10` | `alloy`, `observability-config`, `mcp-upstream` | Alloy `1.17.0` API-based log shipping; PrometheusRule, Grafana dashboard ConfigMap, Cilium/Hubble/Karpenter ServiceMonitors; the stand-in for an MCP server |
 | `15` | `mcp-oauth21-security-gateway` | The [published chart](https://github.com/kpdagrt22/mcp-oauth21-security-gateway/tree/main/deploy/helm/mcp-oauth21-security-gateway) of the gateway `0.4.1` with the settings in [`apps/gateway`](../../apps/gateway/) |
+| `15` | `mcp-servers` (ApplicationSet) | One Application `mcp-<name>` for each file in [`mcp-servers/`](../../mcp-servers): the server, its network rules and a gateway. [How to add one](../../docs/add-an-mcp-server.md) |
 
 All Applications use automated sync with `prune: true`, `selfHeal: true`,
 `ServerSideApply=true`, and `ApplyOutOfSyncOnly=true`. Chart values are sourced
@@ -48,13 +49,15 @@ shows for which Application.
 
 ### AppProjects and least privilege
 
-- `root` — manages only `Application` objects in `argocd`.
+- `root` — manages only `Application` and `ApplicationSet` objects in `argocd`.
 - `platform` — platform charts in `kube-system`, `platform`, `external-secrets`, `security`,
   and `cilium-secrets` with explicit cluster-resource kinds.
 - `apps` — this repository and the published gateway chart, namespace `apps`
   only, no cluster-scoped resources, **no `Secret` kind**; allows Deployments, Services,
   ConfigMaps, ServiceAccounts, HPAs, PDBs, Ingress, NetworkPolicies,
   ExternalSecrets, and ServiceMonitors.
+- `mcp-servers` — the same sources and nearly the same kinds as `apps`, only for the
+  namespaces `mcp-*`, which it may create. Also without the `Secret` kind.
 - `observability` — Git, Prometheus community, and Grafana chart repositories;
   namespace `observability`; cluster whitelist covers KPS CRDs, ClusterRoles/
   bindings, admission webhooks, and APIService; namespace-scoped resources are
@@ -68,7 +71,7 @@ shows for which Application.
   `image.repository` in `apps/gateway/values.yaml` (see step 2 of
   [Run it on Amazon EKS](../../docs/aws.md)). Until then the gateway pods show `ImagePullBackOff`.
 - `apps/mcp-upstream` is a stand-in for an MCP server, with two tickets. Only the gateway may connect to it. [`apps/README.md`](../../apps/README.md)
-  says how to use your own server.
+  and [`docs/add-an-mcp-server.md`](../../docs/add-an-mcp-server.md) say how to use your own server.
 - For a public address, set `issuer` and `ingress` in `apps/gateway/values.yaml`.
   The network policy already allows the VPC, so also the load balancer. Without
   it, use a port-forward.
@@ -76,10 +79,10 @@ shows for which Application.
 ## Policies and alerts
 
 - [`platform/workload-policies/values.yaml`](../../platform/workload-policies/values.yaml)
-  says which images may start in `apps`: from which registries, and that the gateway
+  says which images may start in `apps` and the namespaces `mcp-*`: from which registries, and that the gateway
   image must come from a release of its repository. For another MCP server, add its
   registry there first. Otherwise its pods do not start.
-- **If Kyverno is down, no new pods start in `apps`.** What runs keeps running.
+- **If Kyverno is down, no new pods start in `apps` and `mcp-*`.** What runs keeps running.
   [The way out](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/blob/main/docs/from-reporting-to-blocking.md#5-be-ready-for-a-crash-of-kyverno).
 - The alerts of Falco go to Alertmanager, like those of Prometheus.
   [What each alert means, what to do, and how to send them to Slack](../../docs/alerts.md).
@@ -143,7 +146,7 @@ KPS values because EKS manages those components (or Cilium replaces kube-proxy).
   then let Argo CD self-heal. `terraform/` changes remain manual operator
   `terraform plan/apply` steps with review.
 - **Full lab rebuild:** restore/recreate Terraform state and apply (operator
-  workstation), then re-run `make gitops-bootstrap`. ESO re-syncs the four
+  workstation), then re-run `make gitops-bootstrap`. ESO re-syncs the
   Secrets Manager values. See
   [Runbook 01](../../docs/runbooks/01-etcd-and-control-plane-backup-awareness.md).
 - **Upgrades:** follow

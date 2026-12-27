@@ -3,10 +3,11 @@
 # https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/tree/main/falco-rules
 customRules:
   settings.yaml: |-
-    - list: watched_namespaces
-      items: [apps]
+    # `apps`, and the namespaces of mcp-servers/.
+    - macro: watched_container
+      condition: container.id != host and (k8s.ns.name = apps or k8s.ns.name startswith mcp-)
       override:
-        items: replace
+        condition: replace
 
 falco:
   # Only the rules from there. Without this, Falco also loads its own.

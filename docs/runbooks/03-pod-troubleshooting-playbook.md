@@ -210,8 +210,9 @@ Common failure modes and checks:
   `serviceAccountRef` block; ESO inherits credentials from the Pod Identity
   association on `external-secrets/external-secrets`.
 - **`AccessDenied`:** IAM role must allow `secretsmanager:GetSecretValue` and
-  `DescribeSecret` on the four exact secret ARNs and `kms:Decrypt` on the
-  Project 1 CMK only with `kms:ViaService=secretsmanager.ap-south-1.amazonaws.com`.
+  `DescribeSecret` on the secrets of the gateway and Grafana, and on
+  `<name>/mcp-servers/*`, and `kms:Decrypt` on the Project 1 CMK only with
+  `kms:ViaService=secretsmanager.ap-south-1.amazonaws.com`.
   The Grafana admin secret (`<name>/grafana/admin`) is included in that scope.
 - **Secret name mismatch:** Terraform creates
   `eks-gitops-dev/gateway/database-url`, `.../gateway/jwt-private-key`,

@@ -59,9 +59,9 @@ trap 'rm -f "${root_application}"' EXIT
 patch="$(python3 - "${REF}" <<'PY'
 import json, sys
 
-def revision(names, path):
-    return {"target": {"kind": "Application", "name": names},
-            "patch": json.dumps([{"op": "replace", "path": path, "value": sys.argv[1]}])}
+def revision(names, *paths, kind="Application"):
+    return {"target": {"kind": kind, "name": names},
+            "patch": json.dumps([{"op": "replace", "path": path, "value": sys.argv[1]} for path in paths])}
 
 print(json.dumps({"spec": {"source": {
     "path": "clusters/local",
@@ -70,6 +70,8 @@ print(json.dumps({"spec": {"source": {
         revision("cilium|metrics-server|external-secrets|kyverno|workload-policies|falco|mcp-oauth21-security-gateway|observability",
                  "/spec/sources/1/targetRevision"),
         revision("namespaces|network-policies-.*|mcp-upstream|observability-.*", "/spec/source/targetRevision"),
+        revision("mcp-servers", "/spec/generators/0/git/revision", "/spec/template/spec/sources/0/targetRevision",
+                 "/spec/template/spec/sources/2/targetRevision", kind="ApplicationSet"),
     ]},
 }}}))
 PY
@@ -120,6 +122,8 @@ spec:
           value: "$(random)"
         - key: eks-gitops-dev/gateway/approvers
           value: '[{"username":"platform-admin","password_hash":"${approver_hash}","agents":["support-triage"]}]'
+        - key: eks-gitops-dev/mcp-servers/approvers
+          value: '[{"username":"platform-admin","password_hash":"${approver_hash}","agents":["platform-helper","somebody-else"]}]'
         - key: eks-gitops-dev/grafana/admin
           value: '{"admin-user":"admin","admin-password":"$(random)"}'
 EOF
@@ -134,14 +138,16 @@ store
 
 step "Wait for the platform"
 healthy() {
+  # Each file in mcp-servers/ becomes an Application, but not at once.
   kubectl -n argocd get applications -o json | python3 -c '
-import json, sys
+import json, pathlib, sys
 apps = json.load(sys.stdin)["items"]
 state = {a["metadata"]["name"]: (a.get("status", {}).get("sync", {}).get("status"),
                                  a.get("status", {}).get("health", {}).get("status")) for a in apps}
 for name, (sync, health) in sorted(state.items()):
     print(f"{name:32} {sync} {health}")
-sys.exit("platform-root" not in state or any(s != ("Synced", "Healthy") for s in state.values()))'
+expected = {"platform-root", *("mcp-" + pathlib.Path(file).stem for file in sys.argv[1:])}
+sys.exit(not expected <= set(state) or any(s != ("Synced", "Healthy") for s in state.values()))' mcp-servers/*.yaml
 }
 for _ in $(seq 1 60); do
   if healthy >/dev/null; then

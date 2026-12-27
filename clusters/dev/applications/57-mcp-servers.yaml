@@ -1,0 +1,80 @@
+# One Application for each file in mcp-servers/: a namespace, the MCP server, the
+# network rules, and a gateway in front of it. docs/add-an-mcp-server.md
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: mcp-servers
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "15"
+spec:
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
+  generators:
+    - git:
+        repoURL: https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
+        revision: main
+        files:
+          - path: mcp-servers/*.yaml
+  template:
+    metadata:
+      name: 'mcp-{{ .path.filename | trimSuffix ".yaml" }}'
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: mcp-servers
+      sources:
+        - repoURL: https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
+          targetRevision: main
+          path: platform/mcp-server
+          helm:
+            releaseName: mcp-server
+            valueFiles:
+              - $values/{{ .path.path }}/{{ .path.filename }}
+        # The published chart of the gateway, as in 55-gateway.yaml.
+        - repoURL: ghcr.io/kpdagrt22/charts
+          chart: mcp-oauth21-security-gateway
+          targetRevision: 0.4.1
+          helm:
+            releaseName: mcp-oauth21-security-gateway
+            valueFiles:
+              - $values/apps/gateway/values.yaml
+            valuesObject:
+              # The public address. Change the domain before you create an ingress.
+              issuer: 'https://{{ .path.filename | trimSuffix ".yaml" }}.mcp.example.invalid'
+              upstreamUrl: 'http://mcp-server.mcp-{{ .path.filename | trimSuffix ".yaml" }}.svc.cluster.local:8080{{ dig "path" "/mcp" .server }}'
+              # platform/mcp-server brings the secret, with the approvers of this server only.
+              externalSecret:
+                enabled: false
+              policy: '{{ toJson .policy }}'
+              approvedTools: '{{ toJson .approvedTools }}'
+        - repoURL: https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
+          targetRevision: main
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: 'mcp-{{ .path.filename | trimSuffix ".yaml" }}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
+          - ApplyOutOfSyncOnly=true
+        managedNamespaceMetadata:
+          labels:
+            app.kubernetes.io/part-of: eks-gitops-platform-blueprint
+            app.kubernetes.io/managed-by: argocd
+            # The image policies, and the access of Prometheus, look for this label.
+            mcp-server: "true"
+            pod-security.kubernetes.io/enforce: restricted
+            pod-security.kubernetes.io/audit: restricted
+            pod-security.kubernetes.io/warn: restricted
+        retry:
+          limit: 5
+          backoff:
+            duration: 5s
+            factor: 2
+            maxDuration: 3m

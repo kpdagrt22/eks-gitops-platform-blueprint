@@ -39,7 +39,7 @@ Commit and push that to `main` of your fork. Then `make local-up` installs from 
 ## Before you open a pull request
 
 - Keep it to one change. If it makes something safer, add a check that fails without it to [`local/check.py`](local/check.py), or an attack to [`local/attack.py`](local/attack.py).
-- A new application goes into `clusters/dev/applications/` and, if it works without AWS, into `clusters/local/kustomization.yaml`. Its project must permit what it installs. `validate-k8s.sh` checks that.
+- A new MCP server is [one file](docs/add-an-mcp-server.md). Another new application goes into `clusters/dev/applications/` and, if it works without AWS, into `clusters/local/kustomization.yaml`. Its project must permit what it installs. `validate-k8s.sh` checks that.
 - Pin versions and image digests.
 - If a change costs money in AWS, say how much.
 - Never commit account numbers, keys, kubeconfigs, state files or `terraform.tfvars`.

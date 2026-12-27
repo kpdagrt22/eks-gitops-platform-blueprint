@@ -1,9 +1,10 @@
-# What a pod in `apps` must look like. All settings:
+# What a pod in `apps`, and next to each MCP server, must look like. All settings:
 # https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/tree/main/charts/workload-policies
 mode: block
 
-namespaces:
-  - apps
+namespaceSelector:
+  matchLabels:
+    mcp-server: "true"
 
 policies:
   # If you add an MCP server, add its registry here.
@@ -11,6 +12,7 @@ policies:
     registries:
       - ghcr.io/kpdagrt22/mcp-oauth21-security-gateway
       - docker.io/library/python
+      - docker.io/hashicorp/terraform-mcp-server
 
   # The gateway image must come from a release of its repository. GitHub wrote a
   # signed record of the build into the registry.

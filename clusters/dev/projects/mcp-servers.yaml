@@ -1,0 +1,43 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: mcp-servers
+  namespace: argocd
+spec:
+  description: The MCP servers from mcp-servers/, each with its gateway in a namespace of its own; no other cluster-scoped resources and no plaintext Secrets.
+  sourceRepos:
+    - https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
+    - ghcr.io/kpdagrt22/charts
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: mcp-*
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: LimitRange
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ServiceAccount
+    - group: apps
+      kind: Deployment
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+    - group: policy
+      kind: PodDisruptionBudget
+    - group: networking.k8s.io
+      kind: Ingress
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+    - group: external-secrets.io
+      kind: ExternalSecret
+    - group: monitoring.coreos.com
+      kind: ServiceMonitor
+    - group: cilium.io
+      kind: CiliumNetworkPolicy

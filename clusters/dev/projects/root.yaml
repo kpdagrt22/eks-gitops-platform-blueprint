@@ -4,7 +4,7 @@ metadata:
   name: root
   namespace: argocd
 spec:
-  description: Root App-of-Apps project; may only manage Application resources in argocd.
+  description: Root App-of-Apps project; may only manage Application and ApplicationSet resources in argocd.
   sourceRepos:
     - https://github.com/kpdagrt22/eks-gitops-platform-blueprint.git
   destinations:
@@ -14,3 +14,5 @@ spec:
   namespaceResourceWhitelist:
     - group: argoproj.io
       kind: Application
+    - group: argoproj.io
+      kind: ApplicationSet

@@ -298,6 +298,17 @@ variable "gateway_approver_agents" {
   }
 }
 
+variable "mcp_server_approver_agents" {
+  description = "Agents of the servers in mcp-servers/ that the same approver may approve."
+  type        = list(string)
+  default     = ["platform-helper"]
+
+  validation {
+    condition     = length(var.mcp_server_approver_agents) > 0
+    error_message = "mcp_server_approver_agents must name at least one agent."
+  }
+}
+
 variable "secret_recovery_window_in_days" {
   description = "Secrets Manager recovery window. 0 forces immediate deletion for clean lab teardown; 7-30 for shared or production environments."
   type        = number
