@@ -129,7 +129,7 @@ def foreign_image():
     # A part of the released image. Nobody knows where it comes from: only the whole
     # image has a record of its build.
     image = ("ghcr.io/kpdagrt22/mcp-oauth21-security-gateway"
-             "@sha256:ac86a4d36d1446fcb74e6d5982a8c7260e86f13846e1506a5cb19a11a3b75641")
+             "@sha256:9c6e1528137fad1abe95e419331ca51c67ee9cddb4d56e09e961d4f2b932ccac")
     pod = {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "fake-gateway", "namespace": "apps"}, "spec": {
         "securityContext": {"runAsNonRoot": True, "runAsUser": 65532, "seccompProfile": {"type": "RuntimeDefault"}},
         "containers": [{"name": "gateway", "image": image, "securityContext": {

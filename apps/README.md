@@ -15,12 +15,12 @@ Most servers only need [one file](../docs/add-an-mcp-server.md), and get a names
 2. In [`gateway/values.yaml`](gateway/values.yaml), change `upstreamUrl` and the rule for the MCP server under `networkPolicy.egress`.
 3. In [`gateway/policy.json`](gateway/policy.json), list its tools and who may use them. If the policy is invalid, the new pods do not start and the old ones keep running.
 4. In [`platform/workload-policies/values.yaml`](../platform/workload-policies/values.yaml), allow the registry of its image. Otherwise its pods do not start.
-5. Write its tools into [`gateway/tools.json`](gateway/tools.json), read the descriptions, and commit the file. From then on, agents cannot use a tool that changed:
+5. Write its tools into [`gateway/tools.json`](gateway/tools.json), read them, and commit the file. From then on, agents cannot use a tool that changed, and get no instructions that nobody approved:
 
    ```bash
    kubectl -n apps port-forward service/my-mcp-server 8080:8080 &
    docker run --rm --network host --user "$(id -u)" --volume "$PWD/apps/gateway:/files" \
-     ghcr.io/kpdagrt22/mcp-oauth21-security-gateway:0.4.1 \
+     ghcr.io/kpdagrt22/mcp-oauth21-security-gateway:0.5.0 \
      tools -url http://127.0.0.1:8080/mcp -policy /files/policy.json -file /files/tools.json -write
    ```
 

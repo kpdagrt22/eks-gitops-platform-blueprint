@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Writes the tools of an MCP server into its file in mcp-servers/, for you to read.
+"""Writes the tools and instructions of an MCP server into its file in mcp-servers/.
 
 Starts the image from the file on this machine, without the internet, asks it for
-its tools, and keeps the ones that the policy knows. It also checks the policy.
+its tools, and keeps the ones that the policy knows. Read them, because a model
+follows what is in there. It also checks the policy.
 Needs Docker and PyYAML.
 
     python3 scripts/mcp-tools.py terraform          # writes them
@@ -84,7 +85,7 @@ def main():
             print(f"{name}: the {len(tools['tools'])} approved tools are the ones of the image")
         elif check:
             failed = True
-            print(f"error: {name} has other tools than the approved ones; run: make mcp-tools SERVER={name}", file=sys.stderr)
+            print(f"error: {name} has other tools or instructions than the approved ones; run: make mcp-tools SERVER={name}", file=sys.stderr)
         else:
             # JSON is YAML too. It is the last entry of the file.
             before, found, _ = text.partition("\napprovedTools:")
