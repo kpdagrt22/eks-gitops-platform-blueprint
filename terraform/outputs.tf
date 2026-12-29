@@ -89,6 +89,24 @@ output "cilium_pod_subnet_ids" {
   value       = { for az, subnet in aws_subnet.cilium_pods : az => subnet.id }
 }
 
+output "egress_mode" {
+  description = "Selected EKS node egress mode: nat or mirror."
+  value       = var.egress_mode
+}
+
+output "nat_gateway_id" {
+  description = "NAT Gateway ID when egress_mode = \"nat\"; null otherwise."
+  value       = var.egress_mode == "nat" ? aws_nat_gateway.main[0].id : null
+}
+
+output "mirror_image_prefixes" {
+  description = "Map of ECR pull-through cache prefix to the ECR image prefix used by nodes when egress_mode = \"mirror\"."
+  value = {
+    for prefix, rule in aws_ecr_pull_through_cache_rule.mirror :
+    prefix => "${local.account_id}.dkr.ecr.${local.region}.amazonaws.com/${rule.ecr_repository_prefix}"
+  }
+}
+
 output "external_secrets_role_arn" {
   description = "External Secrets Operator IAM role ARN for the external-secrets/external-secrets Pod Identity association."
   value       = aws_iam_role.external_secrets.arn
